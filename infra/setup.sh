@@ -155,15 +155,30 @@ GITHUB_CLIENT_ID="$(az identity show --resource-group "$RG" --name "$GITHUB_IDEN
 GITHUB_PRINCIPAL_ID="$(az identity show --resource-group "$RG" --name "$GITHUB_IDENTITY" \
   --query principalId --output tsv)"
 
-if ! az identity federated-credential show --resource-group "$RG" \
+# GitHub's token names the repo with fixed numeric IDs as well as names
+# (owner@<id>/repo@<id>), so a renamed or re-created repo can't match. Look the IDs
+# up from GitHub's public API (works because the repo is public). If a login ever
+# fails with "No matching federated identity record", the error shows the subject
+# GitHub sent; compare it with this one.
+read -r GITHUB_OWNER_ID GITHUB_REPO_ID < <(
+  curl --fail --silent --show-error "https://api.github.com/repos/$GITHUB_REPO" |
+    python3 -c 'import json, sys; d = json.load(sys.stdin); print(d["owner"]["id"], d["id"])'
+)
+GITHUB_SUBJECT="repo:${GITHUB_REPO%%/*}@$GITHUB_OWNER_ID/${GITHUB_REPO##*/}@$GITHUB_REPO_ID:ref:refs/heads/main"
+
+# Create the trust rule, or bring an existing one up to date.
+if az identity federated-credential show --resource-group "$RG" \
     --identity-name "$GITHUB_IDENTITY" --name github-main --output none 2>/dev/null; then
-  az identity federated-credential create --resource-group "$RG" \
-    --identity-name "$GITHUB_IDENTITY" --name github-main \
-    --issuer "https://token.actions.githubusercontent.com" \
-    --subject "repo:$GITHUB_REPO:ref:refs/heads/main" \
-    --audiences "api://AzureADTokenExchange" \
-    --output none
+  credential_action=update
+else
+  credential_action=create
 fi
+az identity federated-credential "$credential_action" --resource-group "$RG" \
+  --identity-name "$GITHUB_IDENTITY" --name github-main \
+  --issuer "https://token.actions.githubusercontent.com" \
+  --subject "$GITHUB_SUBJECT" \
+  --audiences "api://AzureADTokenExchange" \
+  --output none
 
 # Only the rights the pipeline needs: push images, and update resources in this group.
 step "Granting the GitHub identity AcrPush on the registry and Contributor on $RG"
