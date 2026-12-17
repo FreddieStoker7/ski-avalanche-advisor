@@ -1,0 +1,11 @@
+# Keep the build context (and the az acr build upload) small: only
+# pyproject.toml, uv.lock, README.md and src/ are used by the Dockerfile.
+.git
+.github
+.venv
+.pytest_cache
+**/__pycache__
+*.py[oc]
+docs
+infra
+tests
