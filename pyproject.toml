@@ -1,0 +1,19 @@
+[project]
+name = "ski-avalanche-warning-app"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Freddie", email = "fredsto777@gmail.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "fastapi[standard]>=0.168.1",
+]
+
+[project.scripts]
+ski-avalanche-warning-app = "ski_avalanche_warning_app:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
