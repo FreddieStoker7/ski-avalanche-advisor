@@ -1,0 +1,115 @@
+name: Test and deploy
+
+# Every push to main is tested, then built, pushed to Azure Container Registry and
+# rolled out to the Container App. Pull requests only run the tests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.13.0"
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - run: uv run pytest
+
+  deploy:
+    needs: test
+    # The Azure identity only trusts the main branch, so deploy only from there.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Never run two deploys at once; a newer push waits for the current one.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # lets the job request a GitHub OIDC token for the Azure login
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/ski-api:${{ github.sha }}
+    steps:
+      - name: Check repo variables are set
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          missing=0
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID \
+                      RESOURCE_GROUP CONTAINER_APP ACR_NAME; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repo variable $name is not set (see README: Azure setup)"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@v7
+
+      - name: Log in to Azure (OIDC, no stored secrets)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push the image
+        run: |
+          az acr login --name "$ACR_NAME"
+          docker build --tag "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Deploy to Container Apps
+        run: |
+          az extension add --name containerapp --upgrade --only-show-errors
+          az containerapp update --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" \
+            --image "$IMAGE" --output none
+
+      - name: Wait for the new revision to be ready
+        run: |
+          for attempt in $(seq 1 24); do
+            read -r latest ready < <(az containerapp show \
+              --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" \
+              --query "[properties.latestRevisionName, properties.latestReadyRevisionName]" \
+              --output tsv | tr '\n' ' ')
+            if [ "$latest" = "$ready" ]; then
+              echo "Revision $latest is ready"
+              exit 0
+            fi
+            echo "Waiting for $latest (ready: $ready)..."
+            sleep 5
+          done
+          echo "::error::Revision $latest did not become ready within 2 minutes"
+          exit 1
+
+      - name: Smoke test the public URL
+        run: |
+          fqdn=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" \
+            --query properties.configuration.ingress.fqdn --output tsv)
+          echo "Testing https://$fqdn"
+          # Retry while the app wakes from scale-to-zero.
+          curl --fail --silent --show-error --max-time 15 \
+            --retry 6 --retry-delay 10 --retry-all-errors \
+            "https://$fqdn/health"
+          echo
+          curl --fail --silent --show-error --max-time 30 \
+            --request POST "https://$fqdn/ask" \
+            --header "Content-Type: application/json" \
+            --data '{"question": "Smoke test: is it safe off-piste tomorrow?"}'
+          echo

@@ -1,0 +1,99 @@
+# Ski and avalanche advisor
+
+Ask in plain English whether it's safe to ski off-piste at Les Deux Alpes, and which slopes are riskiest. The answer is based on Météo-France's daily avalanche bulletin (BRA) for the Oisans massif, with citations and dates. See the [design doc](docs/design_doc.md) for the full plan.
+
+> **This is a learning project, not a safety service. Read the official Météo-France bulletin and get local advice before going off-piste.**
+
+**Status:** step 1 of 10, the walking skeleton. `POST /ask` returns a fixed placeholder answer. It is not yet connected to the bulletin.
+
+**Live:** _URL added after the first deploy_
+
+## Run locally
+
+Needs [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync
+uv run fastapi dev src/ski_avalanche_warning_app/main.py
+```
+
+Then try it:
+
+```sh
+curl -X POST localhost:8000/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question": "Is it safe to ski off-piste tomorrow?"}'
+```
+
+Interactive API docs are at http://localhost:8000/docs.
+
+Run the tests with:
+
+```sh
+uv run pytest
+```
+
+Build and run the container with:
+
+```sh
+docker build -t ski-api .
+docker run --rm -p 8000:8000 ski-api
+```
+
+## How it's deployed
+
+Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
+
+1. Run the tests.
+2. Build the Docker image.
+3. Push it to Azure Container Registry, tagged with the commit SHA.
+4. Update the Azure Container App to that image.
+5. Smoke-test the public URL.
+
+Pull requests only run the tests. GitHub logs in to Azure with OIDC (a federated credential on a managed identity), so no Azure passwords or keys are stored in GitHub.
+
+All Azure resources live in resource group `rg-ski-advisor` in Sweden Central:
+
+| Resource | Name | Purpose |
+| --- | --- | --- |
+| Container Registry (Basic) | `skiadvisor<suffix>` | Stores the Docker images |
+| Log Analytics workspace | `log-ski-advisor` | App logs |
+| Container Apps environment | `cae-ski-advisor` | Where the app runs |
+| Container App | `ca-ski-advisor` | The API, public HTTPS, scales to zero when idle |
+| Managed identity | `id-ski-advisor-github` | What GitHub Actions logs in as |
+
+### One-time Azure setup
+
+1. Install the Azure CLI and log in. You need Owner on the subscription, which a personal subscription gives you.
+   ```sh
+   brew install azure-cli
+   az login
+   ```
+2. Create the resources. The script asks for confirmation first, and takes about 10 minutes.
+   ```sh
+   bash infra/setup.sh
+   ```
+   It is safe to rerun, because it skips anything that already exists.
+3. **Budget alert.** In the Azure portal, go to Cost Management → Budgets → Add. Set the scope to `rg-ski-advisor`, the amount to £20 monthly, and email alerts at 80% and 100% of actual cost.
+4. **GitHub variables.** Add the six values the script prints in the repo under Settings → Secrets and variables → Actions → **Variables**:
+   - `AZURE_CLIENT_ID`
+   - `AZURE_TENANT_ID`
+   - `AZURE_SUBSCRIPTION_ID`
+   - `RESOURCE_GROUP`
+   - `ACR_NAME`
+   - `CONTAINER_APP`
+
+   The script also prints ready-made `gh variable set` commands.
+5. Push to `main`. The workflow deploys the app.
+
+### Teardown
+
+To delete everything and stop all charges:
+
+```sh
+az group delete --name rg-ski-advisor
+```
+
+## Data and licence
+
+Avalanche bulletins come from [Météo-France](https://meteofrance.com/) via [data.gouv.fr](https://www.data.gouv.fr/en/datasets/bulletin-destimation-du-risque-davalanche), reused under the [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
