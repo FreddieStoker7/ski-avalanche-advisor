@@ -68,11 +68,16 @@ az group create --name "$RG" --location "$LOC" --output none
 RG_ID="$(az group show --name "$RG" --query id --output tsv)"
 
 # ---- 1. Container Registry ------------------------------------------------
-# Basic tier (~£4/month). Admin user off: everything signs in with an identity instead.
+# Standard tier, because that's the tier a new Azure free account includes free for
+# 12 months (1 registry, 100 GB). Basic (~£4/month) is NOT covered by the offer.
+# After 12 months Standard is billed at several times the Basic price, so before
+# then downgrade with:  az acr update --name <registry> --sku Basic
+# (or delete the resource group). See README: Costs.
+# Admin user off: everything signs in with an identity instead.
 step "Container Registry $ACR_NAME"
 if ! az acr show --name "$ACR_NAME" --output none 2>/dev/null; then
   az acr create --resource-group "$RG" --name "$ACR_NAME" --location "$LOC" \
-    --sku Basic --admin-enabled false --output none
+    --sku Standard --admin-enabled false --output none
 fi
 ACR_ID="$(az acr show --name "$ACR_NAME" --query id --output tsv)"
 
@@ -181,4 +186,9 @@ Or, with the GitHub CLI (brew install gh, then gh auth login):
   gh variable set CONTAINER_APP --repo $GITHUB_REPO --body $APP
 
 Then add the £20 budget alert in the portal (see README).
+
+REMINDER: registry $ACR_NAME is on the Standard tier, free for 12 months from when
+you signed up for your Azure free account. Before that date, downgrade it with
+  az acr update --name $ACR_NAME --sku Basic
+or delete everything with: az group delete --name $RG
 EOF

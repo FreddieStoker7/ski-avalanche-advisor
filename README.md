@@ -56,7 +56,7 @@ All Azure resources live in resource group `rg-ski-advisor` in Sweden Central:
 
 | Resource | Name | Purpose |
 | --- | --- | --- |
-| Container Registry (Basic) | `skiadvisor<suffix>` | Stores the Docker images |
+| Container Registry (Standard) | `skiadvisor<suffix>` | Stores the Docker images |
 | Log Analytics workspace | `log-ski-advisor` | App logs |
 | Container Apps environment | `cae-ski-advisor` | Where the app runs |
 | Container App | `ca-ski-advisor` | The API, public HTTPS, scales to zero when idle |
@@ -85,6 +85,16 @@ All Azure resources live in resource group `rg-ski-advisor` in Sweden Central:
 
    The script also prints ready-made `gh variable set` commands.
 5. Push to `main`. The workflow deploys the app.
+
+### Costs
+
+- **Container Registry.** This uses the Standard tier because a new [Azure free account](https://azure.microsoft.com/en-gb/pricing/purchase-options/azure-account) includes one free Standard registry for 12 months. Basic isn't covered. After the 12 months, Standard is billed at several times the Basic price (about £4 a month), so **before your free year ends**, downgrade it:
+  ```sh
+  az acr update --name <registry name> --sku Basic
+  ```
+  Or tear everything down (below).
+- **Container App.** It scales to zero when idle, so it stays within the Container Apps monthly free grant at demo traffic.
+- **Safety net.** The £20 budget alert above emails you if anything costs more than expected.
 
 ### Teardown
 
