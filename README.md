@@ -6,7 +6,7 @@ Ask in plain English whether it's safe to ski off-piste at Les Deux Alpes, and w
 
 **Status:** step 1 of 10, the walking skeleton. `POST /ask` returns a fixed placeholder answer. It is not yet connected to the bulletin.
 
-**Live:** _URL added after the first deploy_
+**Live:** https://ca-ski-advisor.ambitiousground-a6aa417e.swedencentral.azurecontainerapps.io (API docs at [`/docs`](https://ca-ski-advisor.ambitiousground-a6aa417e.swedencentral.azurecontainerapps.io/docs))
 
 ## Run locally
 
