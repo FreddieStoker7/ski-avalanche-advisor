@@ -84,10 +84,10 @@ jobs:
       - name: Wait for the new revision to be ready
         run: |
           for attempt in $(seq 1 24); do
-            read -r latest ready < <(az containerapp show \
-              --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" \
-              --query "[properties.latestRevisionName, properties.latestReadyRevisionName]" \
-              --output tsv | tr '\n' ' ')
+            latest=$(az containerapp show --resource-group "$RESOURCE_GROUP" \
+              --name "$CONTAINER_APP" --query properties.latestRevisionName --output tsv)
+            ready=$(az containerapp show --resource-group "$RESOURCE_GROUP" \
+              --name "$CONTAINER_APP" --query properties.latestReadyRevisionName --output tsv)
             if [ "$latest" = "$ready" ]; then
               echo "Revision $latest is ready"
               exit 0
