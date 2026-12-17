@@ -11,6 +11,7 @@
 # Prerequisites:
 #   - Azure CLI (brew install azure-cli), logged in with `az login`
 #   - Owner on the subscription (needed to grant roles; true for a personal subscription)
+#   - Docker Desktop running (to build the first image; see step 3)
 #
 # Usage, from anywhere in the repo:
 #   bash infra/setup.sh          # asks before creating anything
@@ -42,7 +43,7 @@ TENANT_ID="$(az account show --query tenantId --output tsv)"
 ACR_NAME="skiadvisor$(printf '%s' "$SUBSCRIPTION_ID" | shasum | cut -c1-6)"
 ACR_SERVER="$ACR_NAME.azurecr.io"
 
-# az acr build needs the repo root as its build context (where the Dockerfile is).
+# The image build needs the repo root as its context (where the Dockerfile is).
 cd "$(dirname "$0")/.."
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -99,20 +100,32 @@ if ! az containerapp env show --resource-group "$RG" --name "$ENVIRONMENT" --out
 fi
 
 # ---- 3. Container App -----------------------------------------------------
-# The app must start from a real image, so build a first one in Azure. az acr build
-# builds as linux/amd64 (what Container Apps runs), which a local build on an
-# Apple Silicon Mac would not. After this, GitHub Actions builds every image.
+# The app must start from a real image, so the script pushes a first one to the
+# registry. It must be built for linux/amd64 (the chip type Container Apps runs on),
+# not the Mac's arm64. After this, GitHub Actions builds every image.
 #
-# If az acr build is refused (some free-trial subscriptions block ACR Tasks),
-# start Docker Desktop and run these instead, then rerun this script:
-#   az acr login --name <registry name printed above>
-#   docker buildx build --platform linux/amd64 --push \
-#     --tag <registry name>.azurecr.io/ski-api:bootstrap .
+# Preferred: build with local Docker Desktop, emulating amd64. This works on any
+# subscription. Fallback when Docker isn't running: build in Azure with az acr build,
+# which Free Trial and other credit-funded subscriptions usually refuse
+# (TasksOperationsNotAllowed).
 step "Container App $APP"
 if ! az containerapp show --resource-group "$RG" --name "$APP" --output none 2>/dev/null; then
   if ! az acr repository show --name "$ACR_NAME" --image "$IMAGE_REPO:bootstrap" --output none 2>/dev/null; then
-    step "Building the first image in Azure (takes a few minutes)"
-    az acr build --registry "$ACR_NAME" --image "$IMAGE_REPO:bootstrap" --platform linux/amd64 .
+    if docker info >/dev/null 2>&1; then
+      step "Building the first image locally for linux/amd64 and pushing it (a few minutes)"
+      az acr login --name "$ACR_NAME"
+      # --provenance/--sbom off: push a plain single-platform image, no attestation extras.
+      docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+        --tag "$ACR_SERVER/$IMAGE_REPO:bootstrap" --push .
+    else
+      step "Docker isn't running: trying to build the first image in Azure instead"
+      if ! az acr build --registry "$ACR_NAME" --image "$IMAGE_REPO:bootstrap" \
+          --platform linux/amd64 .; then
+        echo "Azure refused the build (usual on Free Trial subscriptions)."
+        echo "Start Docker Desktop, wait for it to be ready, then rerun: bash infra/setup.sh"
+        exit 1
+      fi
+    fi
   fi
 
   # --registry-identity system gives the app its own identity and grants it AcrPull,

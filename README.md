@@ -69,7 +69,7 @@ All Azure resources live in resource group `rg-ski-advisor` in Sweden Central:
    brew install azure-cli
    az login
    ```
-2. Create the resources. The script asks for confirmation first, and takes about 10 minutes.
+2. Start Docker Desktop, which builds the first image. Then create the resources. The script asks for confirmation first, and takes about 10 minutes.
    ```sh
    bash infra/setup.sh
    ```

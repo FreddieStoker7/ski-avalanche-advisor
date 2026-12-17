@@ -72,7 +72,7 @@ jobs:
       - name: Build and push the image
         run: |
           az acr login --name "$ACR_NAME"
-          docker build --tag "$IMAGE" .
+          docker build --provenance=false --sbom=false --tag "$IMAGE" .
           docker push "$IMAGE"
 
       - name: Deploy to Container Apps
