@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from ski-avalanche-warning-app!")
+"""Ski and avalanche advisor: plain-English answers from Météo-France's avalanche bulletin."""
