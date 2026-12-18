@@ -5,14 +5,34 @@ citations and the disclaimer. Later steps change what fills them, not their shap
 """
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, HttpUrl, StringConstraints
+from pydantic import (
+    BaseModel,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    computed_field,
+    field_validator,
+)
 
 DISCLAIMER = (
     "This is a learning project, not a safety service. Read the official "
     "Météo-France bulletin and get local advice before going off-piste."
 )
+
+# Compass directions a slope can face, in the order they are displayed.
+Aspect = Literal["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+ASPECT_ORDER: tuple[Aspect, ...] = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+# English names of the European (EAWS) avalanche danger levels.
+DANGER_LEVEL_NAMES: dict[int, str] = {
+    1: "Low",
+    2: "Moderate",
+    3: "Considerable",
+    4: "High",
+    5: "Very high",
+}
 
 
 class AskRequest(BaseModel):
@@ -29,7 +49,32 @@ class Citation(BaseModel):
     published: date | None = None
 
 
+class DangerSummary(BaseModel):
+    """The at-a-glance rating shown above an answer.
+
+    Filled from the parsed bulletin's own data (step 3), never from the AI's text.
+    """
+
+    level: int = Field(ge=1, le=5)  # highest danger level in the bulletin
+    valid_for: date  # the day the rating applies to
+    riskiest_aspects: list[Aspect] = Field(default_factory=list)
+    above_m: int | None = Field(default=None, gt=0)  # danger concentrated above this altitude
+
+    @field_validator("riskiest_aspects", mode="after")
+    @classmethod
+    def _compass_order(cls, value: list[Aspect]) -> list[Aspect]:
+        present = set(value)
+        return [aspect for aspect in ASPECT_ORDER if aspect in present]
+
+    @computed_field
+    @property
+    def level_name(self) -> str:
+        return DANGER_LEVEL_NAMES[self.level]
+
+
 class AskResponse(BaseModel):
     answer: str
+    # None when there is nothing to rate: no bulletin yet, or the advisor declines.
+    summary: DangerSummary | None = None
     citations: list[Citation]
     disclaimer: str

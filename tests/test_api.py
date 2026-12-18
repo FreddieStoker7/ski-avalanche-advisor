@@ -25,6 +25,7 @@ def test_ask_returns_answer_with_citation_and_disclaimer() -> None:
     assert len(body["citations"]) >= 1
     assert body["citations"][0]["url"].startswith("https://")
     assert body["disclaimer"] == DISCLAIMER
+    assert body["summary"] is None
 
 
 @pytest.mark.parametrize("question", ["", "   ", "x" * 501])
