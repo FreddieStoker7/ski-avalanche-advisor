@@ -6,10 +6,20 @@ from markupsafe import escape
 
 from ski_avalanche_warning_app.answering import BRA_DATASET, PLACEHOLDER_ANSWER
 from ski_avalanche_warning_app.main import app
-from ski_avalanche_warning_app.models import DISCLAIMER, AskResponse, Citation
-from ski_avalanche_warning_app.web import QUESTION_ERROR
+from ski_avalanche_warning_app.models import (
+    ASPECT_ORDER,
+    DISCLAIMER,
+    AskResponse,
+    Citation,
+    DangerSummary,
+)
+from ski_avalanche_warning_app.web import QUESTION_ERROR, describe_slopes, format_altitude
 
 client = TestClient(app)
+
+SAMPLE_SUMMARY = DangerSummary(
+    level=3, valid_for=date(2026, 12, 18), riskiest_aspects=["N", "NE", "E"], above_m=2200
+)
 
 
 def serve(monkeypatch: pytest.MonkeyPatch, **fields) -> None:
@@ -87,3 +97,54 @@ def test_answer_line_breaks_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     r = client.get("/", params={"q": "q"})
     assert 'class="answer-text"' in r.text
     assert "white-space: pre-line" in r.text
+
+
+def test_summary_shows_level_date_and_slopes(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve(monkeypatch, summary=SAMPLE_SUMMARY)
+    r = client.get("/", params={"q": "q"})
+    assert 'class="danger-badge danger-3"' in r.text
+    assert "Considerable" in r.text
+    assert "Danger level 3 of 5 · for Fri 18 Dec 2026" in r.text
+    assert "Riskiest slopes: N, NE, E above 2,200 m" in r.text
+
+
+@pytest.mark.parametrize(
+    ("level", "colour"),
+    [(1, "#ccff66"), (2, "#ffff00"), (3, "#ff9900"), (4, "#ff0000"), (5, "#000000")],
+)
+def test_badge_class_and_colour_for_each_level(
+    monkeypatch: pytest.MonkeyPatch, level: int, colour: str
+) -> None:
+    serve(monkeypatch, summary=SAMPLE_SUMMARY.model_copy(update={"level": level}))
+    r = client.get("/", params={"q": "q"})
+    assert f'class="danger-badge danger-{level}"' in r.text
+    assert colour in r.text
+
+
+@pytest.mark.parametrize(
+    ("aspects", "above_m", "expected"),
+    [
+        (["N", "NE", "E"], 2200, "N, NE, E above 2,200 m"),
+        (list(ASPECT_ORDER), 2200, "all aspects above 2,200 m"),
+        (["S"], None, "S"),
+        ([], 1800, "above 1,800 m"),
+        ([], None, None),
+    ],
+)
+def test_describe_slopes(aspects: list[str], above_m: int | None, expected: str | None) -> None:
+    summary = DangerSummary(
+        level=2, valid_for=date(2026, 12, 18), riskiest_aspects=aspects, above_m=above_m
+    )
+    assert describe_slopes(summary) == expected
+
+
+def test_format_altitude() -> None:
+    assert format_altitude(2200) == "2,200 m"
+    assert format_altitude(800) == "800 m"
+
+
+def test_slopes_line_left_out_when_nothing_to_say(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve(monkeypatch, summary=DangerSummary(level=1, valid_for=date(2026, 12, 18)))
+    r = client.get("/", params={"q": "q"})
+    assert 'class="danger-badge danger-1"' in r.text
+    assert "Riskiest slopes" not in r.text

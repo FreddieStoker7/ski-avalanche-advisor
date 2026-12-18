@@ -8,7 +8,13 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from pydantic import ValidationError
 
 from ski_avalanche_warning_app.answering import answer_question
-from ski_avalanche_warning_app.models import DISCLAIMER, AskRequest, AskResponse
+from ski_avalanche_warning_app.models import (
+    ASPECT_ORDER,
+    DISCLAIMER,
+    AskRequest,
+    AskResponse,
+    DangerSummary,
+)
 
 QUESTION_ERROR = "Please type a question of up to 500 characters."
 # Météo-France has no stable page for the Oisans bulletin alone; its resort
@@ -21,6 +27,24 @@ router = APIRouter()
 def format_day(d: date) -> str:
     """Format a date like 'Fri 18 Dec 2026'."""
     return f"{d:%a} {d.day} {d:%b %Y}"
+
+
+def format_altitude(metres: int) -> str:
+    """Format an altitude like '2,200 m'."""
+    return f"{metres:,} m"
+
+
+def describe_slopes(summary: DangerSummary) -> str | None:
+    """Say which slopes are riskiest, e.g. 'N, NE, E above 2,200 m'.
+
+    None when the bulletin singles out neither directions nor an altitude.
+    """
+    if len(summary.riskiest_aspects) == len(ASPECT_ORDER):
+        aspects = "all aspects"
+    else:
+        aspects = ", ".join(summary.riskiest_aspects)
+    altitude = f"above {format_altitude(summary.above_m)}" if summary.above_m else ""
+    return " ".join(part for part in (aspects, altitude) if part) or None
 
 
 # autoescape: anything inserted into the page (questions, answers, source
@@ -43,6 +67,7 @@ def render_page(
         error=error,
         disclaimer=DISCLAIMER,
         official_url=OFFICIAL_BULLETINS_URL,
+        slopes=describe_slopes(response.summary) if response and response.summary else None,
     )
 
 

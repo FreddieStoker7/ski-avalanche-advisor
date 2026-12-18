@@ -39,6 +39,35 @@
       border: 1px solid #e2e4e8;
       border-radius: 8px;
     }
+    .summary {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+      margin-bottom: 1rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid #e2e4e8;
+    }
+    .summary p { margin: 0; }
+    .danger-badge {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 3rem;
+      height: 3rem;
+      box-sizing: border-box;
+      border-radius: 6px;
+      font-size: 1.75rem;
+      font-weight: 700;
+    }
+    /* European (EAWS) danger scale colours. EAWS publishes none for level 5:
+       black with a red border is this project's choice. */
+    .danger-1 { background: #ccff66; color: #000000; }
+    .danger-2 { background: #ffff00; color: #000000; }
+    .danger-3 { background: #ff9900; color: #000000; }
+    .danger-4 { background: #ff0000; color: #ffffff; }
+    .danger-5 { background: #000000; color: #ffffff; border: 3px solid #ff0000; }
+    .danger-name { font-size: 1.25rem; font-weight: 700; }
     .answer-text { white-space: pre-line; }
     #result h2 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
     .sources { margin: 0; padding-left: 1.25rem; }
@@ -72,6 +101,17 @@
 
   {% if response %}
   <section id="result" aria-live="polite">
+    {% if response.summary %}
+    {% set s = response.summary %}
+    <div class="summary">
+      <span class="danger-badge danger-{{ s.level }}">{{ s.level }}</span>
+      <div>
+        <p class="danger-name">{{ s.level_name }}</p>
+        <p>Danger level {{ s.level }} of 5 · for {{ s.valid_for|day }}</p>
+        {% if slopes %}<p>Riskiest slopes: {{ slopes }}</p>{% endif %}
+      </div>
+    </div>
+    {% endif %}
     <div class="answer-text">{{ response.answer }}</div>
     {% if response.citations %}
     <h2>Sources</h2>
