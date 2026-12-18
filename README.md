@@ -4,9 +4,9 @@ Ask in plain English whether it's safe to ski off-piste at Les Deux Alpes, and w
 
 > **This is a learning project, not a safety service. Read the official Météo-France bulletin and get local advice before going off-piste.**
 
-**Status:** step 1 of 10, the walking skeleton. `POST /ask` returns a fixed placeholder answer. It is not yet connected to the bulletin.
+**Status:** step 2 of 10, the page. You can ask a question on the web page, but answers are still a fixed placeholder: the app isn't yet connected to the bulletin, so it never shows a danger rating.
 
-**Live:** https://ca-ski-advisor.ambitiousground-a6aa417e.swedencentral.azurecontainerapps.io (API docs at [`/docs`](https://ca-ski-advisor.ambitiousground-a6aa417e.swedencentral.azurecontainerapps.io/docs))
+**Live:** https://ca-ski-advisor.ambitiousground-a6aa417e.swedencentral.azurecontainerapps.io opens the question page (API docs at [`/docs`](https://ca-ski-advisor.ambitiousground-a6aa417e.swedencentral.azurecontainerapps.io/docs))
 
 ## Run locally
 
@@ -17,7 +17,7 @@ uv sync
 uv run fastapi dev src/ski_avalanche_warning_app/main.py
 ```
 
-Then try it:
+Then open http://localhost:8000/ and ask a question, or call the API directly:
 
 ```sh
 curl -X POST localhost:8000/ask \
@@ -26,6 +26,8 @@ curl -X POST localhost:8000/ask \
 ```
 
 Interactive API docs are at http://localhost:8000/docs.
+
+To see how the danger badge looks at each level (1–5) before real bulletins exist, run `uv run python scripts/preview_page.py` and open the files it prints.
 
 Run the tests with:
 

@@ -113,3 +113,9 @@ jobs:
             --header "Content-Type: application/json" \
             --data '{"question": "Smoke test: is it safe off-piste tomorrow?"}'
           echo
+          # The question page: proves the HTML template made it into the image.
+          # Captured into a variable, not piped to grep -q: with pipefail, grep
+          # exiting early could fail the pipe.
+          page=$(curl --fail --silent --show-error --max-time 30 "https://$fqdn/")
+          grep -q 'name="q"' <<<"$page" || { echo "::error::Page at / has no question form"; exit 1; }
+          echo "Question page OK"

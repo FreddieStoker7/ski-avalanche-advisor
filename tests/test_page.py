@@ -148,3 +148,15 @@ def test_slopes_line_left_out_when_nothing_to_say(monkeypatch: pytest.MonkeyPatc
     r = client.get("/", params={"q": "q"})
     assert 'class="danger-badge danger-1"' in r.text
     assert "Riskiest slopes" not in r.text
+
+
+def test_page_has_loading_state_script() -> None:
+    r = client.get("/")
+    assert 'id="ask-button"' in r.text
+    assert "Thinking…" in r.text
+    assert "pageshow" in r.text
+
+
+def test_page_fits_phone_screens() -> None:
+    r = client.get("/")
+    assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in r.text

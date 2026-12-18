@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ski and avalanche advisor · Les Deux Alpes</title>
   <style>
     body {
@@ -11,14 +12,16 @@
       color: #1a1a1a;
       background: #f6f7f9;
     }
-    main { margin: 0 auto; padding: 1.5rem 1rem 2rem; }
+    main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem 2rem; }
     h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
     .intro { margin: 0 0 1.25rem; color: #444; }
     form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
     label { width: 100%; font-weight: 600; }
     input[type="text"] {
       flex: 1 1 16rem;
+      min-width: 0;
       padding: 0.6rem 0.75rem;
+      font-size: 1rem; /* 16px or more stops iPhones zooming into the box */
       border: 1px solid #b8bcc4;
       border-radius: 6px;
     }
@@ -28,8 +31,13 @@
       border-radius: 6px;
       background: #1d4ed8;
       color: #fff;
+      font-size: 1rem;
       font-weight: 600;
       cursor: pointer;
+    }
+    button:disabled { background: #6b7fb3; cursor: progress; }
+    @media (max-width: 30rem) {
+      input[type="text"], button { flex-basis: 100%; }
     }
     .error { color: #b00020; font-weight: 600; }
     #result {
@@ -131,5 +139,21 @@
     <p>Avalanche data: Météo-France, reused under Licence Ouverte 2.0.</p>
   </footer>
 </main>
+<script>
+  // Only a nicety: the form works without JavaScript. The first question after the
+  // app has been idle can take a few seconds while it wakes up, so show that it's working.
+  const form = document.getElementById("ask-form");
+  const button = document.getElementById("ask-button");
+  form.addEventListener("submit", () => {
+    button.disabled = true;
+    button.textContent = "Thinking…";
+  });
+  // Coming back with the Back button can restore the page as it was left:
+  // reset the button so it isn't stuck on "Thinking…".
+  window.addEventListener("pageshow", () => {
+    button.disabled = false;
+    button.textContent = "Ask";
+  });
+</script>
 </body>
 </html>
