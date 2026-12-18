@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from ski_avalanche_warning_app import web
 from ski_avalanche_warning_app.answering import answer_question
 from ski_avalanche_warning_app.models import DISCLAIMER, AskRequest, AskResponse
 
@@ -13,6 +14,7 @@ app = FastAPI(
     ),
     version="0.1.0",
 )
+app.include_router(web.router)
 
 
 @app.get("/health")

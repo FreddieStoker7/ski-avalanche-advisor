@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Ski and avalanche advisor · Les Deux Alpes</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      color: #1a1a1a;
+      background: #f6f7f9;
+    }
+    main { margin: 0 auto; padding: 1.5rem 1rem 2rem; }
+    h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+    .intro { margin: 0 0 1.25rem; color: #444; }
+    form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
+    label { width: 100%; font-weight: 600; }
+    input[type="text"] {
+      flex: 1 1 16rem;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid #b8bcc4;
+      border-radius: 6px;
+    }
+    button {
+      padding: 0.6rem 1.25rem;
+      border: 0;
+      border-radius: 6px;
+      background: #1d4ed8;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .error { color: #b00020; font-weight: 600; }
+    #result {
+      margin-top: 1.5rem;
+      padding: 1rem 1.25rem;
+      background: #fff;
+      border: 1px solid #e2e4e8;
+      border-radius: 8px;
+    }
+    .answer-text { white-space: pre-line; }
+    #result h2 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+    .sources { margin: 0; padding-left: 1.25rem; }
+    .disclaimer {
+      margin: 1.25rem 0 0;
+      padding: 0.75rem 1rem;
+      background: #fff8e1;
+      border-left: 4px solid #f0a500;
+      border-radius: 4px;
+    }
+    footer { margin-top: 1.5rem; font-size: 0.9rem; color: #555; }
+    footer p { margin: 0.25rem 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Ski and avalanche advisor</h1>
+  <p class="intro">Ask about avalanche risk at Les Deux Alpes (Oisans). Answers come from Météo-France's daily avalanche bulletin.</p>
+
+  <form id="ask-form" method="get" action="/">
+    <label for="q">Your question</label>
+    <input id="q" name="q" type="text" maxlength="500" required
+           value="{{ question or '' }}"
+           placeholder="Is it safe to ski off-piste at Les Deux Alpes tomorrow, and which slopes are riskiest?">
+    <button id="ask-button" type="submit">Ask</button>
+  </form>
+
+  {% if error %}
+  <p class="error" role="alert">{{ error }}</p>
+  {% endif %}
+
+  {% if response %}
+  <section id="result" aria-live="polite">
+    <div class="answer-text">{{ response.answer }}</div>
+    {% if response.citations %}
+    <h2>Sources</h2>
+    <ul class="sources">
+      {% for c in response.citations %}
+      <li><a href="{{ c.url }}">{{ c.title }}</a>{% if c.published %} · published {{ c.published|day }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <p class="disclaimer">{{ disclaimer }}</p>
+
+  <footer>
+    <p><a href="{{ official_url }}">Official Météo-France avalanche bulletins</a></p>
+    <p>Avalanche data: Météo-France, reused under Licence Ouverte 2.0.</p>
+  </footer>
+</main>
+</body>
+</html>
