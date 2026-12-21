@@ -10,19 +10,22 @@ Anything unexpected is refused rather than guessed: a wrong danger rating on the
 page is worse than none.
 """
 
-from datetime import datetime
-from typing import Annotated, Any
+from datetime import date, datetime
+from typing import Annotated, Any, Literal, Self
 from xml.etree.ElementTree import Element
 
 import defusedxml
 import defusedxml.ElementTree as SafeET
 from pydantic import (
     AfterValidator,
+    BaseModel,
     BeforeValidator,
     Field,
     NonNegativeInt,
     PositiveInt,
     StringConstraints,
+    field_validator,
+    model_validator,
 )
 from zoneinfo import ZoneInfo
 
@@ -130,3 +133,44 @@ DangerLevel = Annotated[int, Field(ge=1, le=5)]
 OptionalLevel = Annotated[DangerLevel | None, BeforeValidator(_blank_to_none)]
 OptionalPositiveInt = Annotated[PositiveInt | None, BeforeValidator(_blank_to_none)]
 OptionalNonNegativeInt = Annotated[NonNegativeInt | None, BeforeValidator(_blank_to_none)]
+
+
+# The danger rating (<RISQUE>)
+
+
+class Location(BaseModel):
+    """Where a danger band applies: below or above an altitude, or one side of the massif."""
+
+    # below / above an altitude; or an area: E (east), S (south), O (ouest, west), N (north)
+    side: Literal["below", "above", "E", "S", "O", "N"]
+    altitude_m: PositiveInt | None = None
+
+
+class Danger(BaseModel):
+    """The danger rating: one band, or two bands split by altitude or by area.
+
+    Band 1 is the lower slopes (or E/S side), band 2 the upper slopes (or O/N side).
+    """
+
+    level1: DangerLevel = Field(validation_alias="RISQUE1")
+    later_level1: OptionalLevel = Field(validation_alias="EVOLURISQUE1")  # change during the day
+    location1: Location | None = Field(validation_alias="LOC1")
+    altitude_m: OptionalPositiveInt = Field(validation_alias="ALTITUDE")
+    level2: OptionalLevel = Field(validation_alias="RISQUE2")
+    later_level2: OptionalLevel = Field(validation_alias="EVOLURISQUE2")
+    location2: Location | None = Field(validation_alias="LOC2")
+    max_level: DangerLevel = Field(validation_alias="RISQUEMAXI")
+    wording: CleanText = Field(validation_alias="COMMENTAIRE")
+    next_day_max_level: DangerLevel = Field(validation_alias="RISQUEMAXIJ2")
+    next_day_date: date = Field(validation_alias="DATE_RISQUE_J2")
+
+    @field_validator("location1", "location2", mode="before")
+    @classmethod
+    def read_location(cls, value: str) -> Location | dict | None:
+        """Read LOC1 or LOC2: "" (no split), "<2200", ">2200", or an area letter E, S, O or N."""
+        raise NotImplementedError("Your turn 1: see the plan, Task 4")
+
+    @model_validator(mode="after")
+    def check_levels_agree(self) -> Self:
+        """Refuse a bulletin whose RISQUEMAXI is not the highest level among its bands."""
+        return self  # Your turn 2: see the plan, Task 4

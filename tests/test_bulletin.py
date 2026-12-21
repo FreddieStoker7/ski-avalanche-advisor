@@ -4,8 +4,8 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from ski_avalanche_warning_app.bulletin import (
-    MAX_BULLETIN_BYTES, PARIS, BulletinError, CleanText, OptionalLevel, OptionalText,
-    ParisDateTime, XmlBool, read_bulletin_xml,
+    MAX_BULLETIN_BYTES, PARIS, BulletinError, CleanText, Danger, Location, OptionalLevel,
+    OptionalText, ParisDateTime, XmlBool, read_bulletin_xml,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bulletins"
@@ -93,3 +93,48 @@ def test_blank_level_is_no_value_and_out_of_scale_refused() -> None:
     for raw in ("0", "6", "x"):
         with pytest.raises(ValidationError):
             TypeAdapter(OptionalLevel).validate_python(raw)
+
+
+SPLIT = {  # the RISQUE attributes of 16 Dec 2026
+    "RISQUE1": "1", "EVOLURISQUE1": "", "LOC1": "<2200", "ALTITUDE": "2200",
+    "RISQUE2": "2", "EVOLURISQUE2": "", "LOC2": ">2200", "RISQUEMAXI": "2",
+    "COMMENTAIRE": "Au-dessus de 2200m indice de risque limité, plus bas indice faible.",
+    "RISQUEMAXIJ2": "3", "DATE_RISQUE_J2": "2026-12-18T00:00:00",
+}
+NO_SPLIT = SPLIT | {  # one band, 3 rising to 4, like 10 Dec 2023
+    "RISQUE1": "3", "EVOLURISQUE1": "4", "LOC1": "", "ALTITUDE": "", "RISQUE2": "", "LOC2": "", "RISQUEMAXI": "4",
+}
+AREA = SPLIT | {"LOC1": "E", "ALTITUDE": "", "LOC2": "O"}  # invented: no real Oisans bulletin splits by area
+
+
+@pytest.mark.parametrize(("attrs", "loc1", "loc2"), [
+    (NO_SPLIT, None, None),
+    (SPLIT, Location(side="below", altitude_m=2200), Location(side="above", altitude_m=2200)),
+    (AREA, Location(side="E"), Location(side="O")),
+    (AREA | {"LOC1": "S", "LOC2": "N"}, Location(side="S"), Location(side="N")),
+])
+def test_your_turn_1_reads_locations(attrs: dict, loc1: Location | None, loc2: Location | None) -> None:
+    danger = Danger.model_validate(attrs)
+    assert (danger.location1, danger.location2) == (loc1, loc2)
+
+
+@pytest.mark.parametrize("bad", ["W", "e", "<", "<abc", "<0", "=2200", "2200", "below"])
+def test_your_turn_1_refuses_unknown_locations(bad: str) -> None:
+    with pytest.raises(ValidationError, match="LOC1"):
+        Danger.model_validate(SPLIT | {"LOC1": bad})
+
+
+@pytest.mark.parametrize("attrs", [SPLIT, NO_SPLIT, SPLIT | {"EVOLURISQUE2": "3", "RISQUEMAXI": "3"}])
+def test_your_turn_2_accepts_the_true_highest_level(attrs: dict) -> None:
+    assert Danger.model_validate(attrs).max_level == int(attrs["RISQUEMAXI"])
+
+
+@pytest.mark.parametrize("attrs", [
+    SPLIT | {"RISQUEMAXI": "1"},     # below band 2's level
+    SPLIT | {"RISQUEMAXI": "3"},     # above every band
+    NO_SPLIT | {"RISQUEMAXI": "3"},  # misses the rise to 4 during the day
+    SPLIT | {"EVOLURISQUE1": "3"},   # band 1 rises to 3, RISQUEMAXI still says 2
+])
+def test_your_turn_2_refuses_a_wrong_highest_level(attrs: dict) -> None:
+    with pytest.raises(ValidationError, match="RISQUEMAXI"):
+        Danger.model_validate(attrs)
