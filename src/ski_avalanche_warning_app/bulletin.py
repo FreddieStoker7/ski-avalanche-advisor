@@ -1,0 +1,132 @@
+"""Read Météo-France's avalanche bulletin (BRA) for the Oisans massif.
+
+Bulletin data: Météo-France, reused under Licence Ouverte 2.0.
+
+Reading happens in two steps:
+- read_bulletin_xml turns the XML into plain dicts of strings, and nothing more;
+- Pydantic models convert and check every value, finding each by its XML name.
+
+Anything unexpected is refused rather than guessed: a wrong danger rating on the
+page is worse than none.
+"""
+
+from datetime import datetime
+from typing import Annotated, Any
+from xml.etree.ElementTree import Element
+
+import defusedxml
+import defusedxml.ElementTree as SafeET
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    StringConstraints,
+)
+from zoneinfo import ZoneInfo
+
+OISANS_MASSIF_ID = 15
+MAX_BULLETIN_BYTES = 1_000_000  # real bulletins are about 15 KB
+PARIS = ZoneInfo("Europe/Paris")
+
+ROOT_TAG = "BULLETINS_NEIGE_AVALANCHE"  # the format used since November 2023
+# The root's children that the models read. Everything else (the 7-day history
+# BSH, the boilerplate TexteMeta, …) is skipped.
+SECTIONS = ("CARTOUCHERISQUE", "STABILITE", "QUALITE", "ENNEIGEMENT", "NEIGEFRAICHE", "METEO")
+# Rows that repeat. They are always lists, even when a section has only one.
+REPEATED_TAGS = frozenset({"NIVEAU", "NEIGE24H", "ECHEANCE"})
+
+
+class BulletinError(ValueError):
+    """The input is not a bulletin this app can read."""
+
+
+def read_bulletin_xml(xml: bytes) -> dict[str, Any]:
+    """Turn bulletin XML into plain dicts of strings: the root's attributes plus its kept sections.
+
+    Values are returned exactly as written; the models do all converting and checking.
+    """
+    if len(xml) > MAX_BULLETIN_BYTES:
+        raise BulletinError(
+            f"bulletin too large: {len(xml):,} bytes, the limit is {MAX_BULLETIN_BYTES:,}"
+        )
+    try:
+        # forbid_dtd: real bulletins have no DTD, and refusing one blocks entity tricks.
+        root = SafeET.fromstring(xml, forbid_dtd=True)
+    except (defusedxml.DefusedXmlException, SafeET.ParseError) as err:
+        raise BulletinError(f"not readable XML: {err}") from err
+    if root.tag != ROOT_TAG:
+        raise BulletinError(
+            f"not a current-format bulletin: the root element is <{root.tag}>, not <{ROOT_TAG}>"
+        )
+    data: dict[str, Any] = dict(root.attrib)
+    for tag in SECTIONS:
+        found = root.findall(tag)  # direct children only: BSH holds its own METEO
+        if len(found) > 1:
+            raise BulletinError(f"<{tag}> appears {len(found)} times in the bulletin")
+        if found:
+            data[tag] = _element_to_dict(found[0])
+    return data
+
+
+def _element_to_dict(element: Element) -> dict[str, Any]:
+    result: dict[str, Any] = dict(element.attrib)
+    for child in element:
+        value = _element_to_dict(child) if child.attrib or len(child) else (child.text or "")
+        if child.tag in REPEATED_TAGS:
+            result.setdefault(child.tag, []).append(value)
+        elif child.tag in result:
+            raise BulletinError(f"<{child.tag}> appears more than once in <{element.tag}>")
+        else:
+            result[child.tag] = value
+    return result
+
+
+# Field types. Each turns the XML's strings into checked values.
+
+
+def _clean_text(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.replace("\r\n", "\n").replace("\r", "\n").strip()
+    return value
+
+
+def _clean_optional_text(value: Any) -> Any:
+    value = _clean_text(value)
+    return None if value == "" else value
+
+
+def _blank_to_none(value: Any) -> Any:
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+def _xml_bool(value: Any) -> bool:
+    # Stricter than Pydantic's own bool, which would also accept "yes", "1" or "on".
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    raise ValueError(f"expected 'true' or 'false', got {value!r}")
+
+
+def _in_paris(value: datetime) -> datetime:
+    # The bulletin writes French local time without an offset.
+    if value.tzinfo is None:
+        return value.replace(tzinfo=PARIS)
+    return value.astimezone(PARIS)
+
+
+# Text kept exactly as written, apart from surrounding spaces and line-break style.
+CleanText = Annotated[str, StringConstraints(min_length=1), BeforeValidator(_clean_text)]
+# The same, but blank text means "nothing given".
+OptionalText = Annotated[str | None, BeforeValidator(_clean_optional_text)]
+XmlBool = Annotated[bool, BeforeValidator(_xml_bool)]
+ParisDateTime = Annotated[datetime, AfterValidator(_in_paris)]
+# The European avalanche danger scale: 1 Low … 5 Very high.
+DangerLevel = Annotated[int, Field(ge=1, le=5)]
+OptionalLevel = Annotated[DangerLevel | None, BeforeValidator(_blank_to_none)]
+OptionalPositiveInt = Annotated[PositiveInt | None, BeforeValidator(_blank_to_none)]
+OptionalNonNegativeInt = Annotated[NonNegativeInt | None, BeforeValidator(_blank_to_none)]
