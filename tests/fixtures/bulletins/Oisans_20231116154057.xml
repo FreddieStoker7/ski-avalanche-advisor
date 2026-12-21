@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<?xml-stylesheet type="text/xsl" href="../web/bra.xslt"?>
+<BULLETINS_NEIGE_AVALANCHE xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" TYPEBULLETIN="BRA" ID="15" MASSIF="Oisans" DATEBULLETIN="2023-11-16T17:00:00" DATEECHEANCE="2023-11-17T18:00:00" DATEVALIDITE="2023-11-17T18:00:00" DATEDIFFUSION="2023-11-16T15:40:57" AMENDEMENT="false">
+  <DateValidite>2023-11-17T18:00:00</DateValidite>
+  <CARTOUCHERISQUE>
+    <RISQUE RISQUE1="1" EVOLURISQUE1="" LOC1="&lt;3000" ALTITUDE="3000" RISQUE2="2" EVOLURISQUE2="" LOC2="&gt;3000" RISQUEMAXI="2" COMMENTAIRE="Au-dessus de 3000m risque limité, plus bas risque faible." RISQUEMAXIJ2="2" DATE_RISQUE_J2="2023-11-18T00:00:00"/>
+    <PENTE NE="true" E="true" SE="true" S="true" SW="true" W="true" NW="true" N="true" COMMENTAIRE=""/>
+    <ACCIDENTEL>Plaques en haute montagne, souvent dures</ACCIDENTEL>
+    <NATUREL>Peu probables, ou rares coulées en couloir raide ou au soleil</NATUREL>
+    <RESUME>Départs spontanés : Peu probables, ou rares coulées en couloir raide ou au soleil
+Déclenchements skieurs : Plaques en haute montagne, souvent dures</RESUME>
+    <RisqueJ2>risque limité</RisqueJ2>
+    <CommentaireRisqueJ2>Samedi, retour d'un temps sec et ensoleillé sur le massif, avec un vent de Nord-Nord-Ouest encore soutenu vers les sommets. Maintien probable de quelques plaques en altitude, de plus quelques départs humides seront possibles au soleil. Le risque sur le massif devrait donc rester stationnaire.</CommentaireRisqueJ2>
+    <AVIS/>
+    <VIGILANCE/>
+    <ImageRisque>montagne_risques_15.png</ImageRisque>
+    <ImagePente>rose_pentes_15.png</ImagePente>
+  </CARTOUCHERISQUE>
+  <STABILITE>
+    <SitAvalTyp SAT1="2" SAT2=""/>
+    <TEXTE>** bulletin élaboré à partir d'informations réduites**
+PLAQUES EN HAUTE MONTAGNE (SOUVENT DURES), ET DES SURFACES GLISSANTES PLUS BAS SOUS LA FRAÎCHE
+
+DEPARTS SPONTANES : Peu probables, ou rares coulées de petite taille (taille 1) non exclues en couloir très raide, là où se forment de petites accumulations par le vent. En cas d'éclaircies l'après-midi, quelques coulées humides sont possibles dans les pentes raides les plus ensoleillées. Par ailleurs, une rare avalanche de fond pourrait encore se produire entre 2500 et 3000 m en pente raide herbeuse ou dalle rocheuse non purgée, risque de plus en plus faible avec le regel progressif de la sous-couche humide.
+
+DECLENCHEMENTS PROVOQUES : - Problématique Neige ventée : Au-dessus de 3000/3200 m, des plaques restent en place à proximité des crêtes, formées par le vent fort d'Ouest puis Nord-Nord-Ouest, souvent dures et difficiles à déclencher par un skieur ou un groupe de skieurs. Vendredi en journée, de nouvelles petites plaques à vent peuvent se former surtout au-dessus de 2400 m, dans les zones d'accumulations en neige fraîche par le vent de Nord-Nord-Ouest, qui reste fort à tempêtueux vers les crêtes. Localement faciles à déclencher par un skieur, elles sont cela dit d'épaisseur plus limitée en raison du peu de neige attendu (1 à 5 cm). - Le danger principal aux altitudes situées sous 3000 m est plutôt le risque de glissade sur la sous-couche humide qui aura regelé, et qui ne sera pas forcément visible sous la petite couche de neige fraîche.</TEXTE>
+  </STABILITE>
+  <QUALITE>
+    <TEXTE>L'enneigement a considérablement régressé sous 3000m. Les limites skiables sont remontées vers 2100 à 2500m. Combes d'altitude et glaciers bien enneigés mais de nombreuses croupes/crêtes ont été décapées sous 3000 m.
+
+Qualité de la neige vendredi : Une nouvelle couche de fraîche (1 à 5cm) se dépose de manière irrégulière à cause du vent, avec des zones de petites accumulations et des zones où le sol pourrait rester à nu. Au-dessus de 2100/2300 m et jusqu'à 3000 m environ, elle recouvre une neige très dense et regelée (dont la surface parfois masquée par la couche de fraîche peut rester très glissante...). Au dessus de 3200/3400m, neige soufflée dure, zones parfois glacées vers les sommets, et quelques zones d'accumulations en contrebas. 
+A noter que l'après-midi, en cas d'éclaircies, la neige pourra un peu s'humidifier dans les pentes bien ensoleillées.</TEXTE>
+  </QUALITE>
+  <ENNEIGEMENT DATE="2023-11-16T00:00:00" LimiteSud="2300" LimiteNord="2100">
+    <NIVEAU ALTI="1500" N="0" S="0"/>
+    <NIVEAU ALTI="2000" N="0" S="0"/>
+    <NIVEAU ALTI="2500" N="90" S="55"/>
+    <ImageEnneigement>montagne_enneigement_15.png</ImageEnneigement>
+  </ENNEIGEMENT>
+  <NEIGEFRAICHE ALTITUDESS="1800">
+    <NEIGE24H DATE="2023-11-12T00:00:00" SS24Min="0" SS24Max="0"/>
+    <NEIGE24H DATE="2023-11-13T00:00:00" SS24Min="0" SS24Max="0"/>
+    <NEIGE24H DATE="2023-11-14T00:00:00" SS24Min="0" SS24Max="0"/>
+    <NEIGE24H DATE="2023-11-15T00:00:00" SS24Min="0" SS24Max="0"/>
+    <NEIGE24H DATE="2023-11-16T00:00:00" SS24Min="1" SS24Max="3"/>
+    <NEIGE24H DATE="2023-11-17T00:00:00" SS24Min="1" SS24Max="3"/>
+    <ImageNeigeFraiche>graphe_neige_fraiche_15.png</ImageNeigeFraiche>
+  </NEIGEFRAICHE>
+  <METEO ALTITUDEVENT1="2500" ALTITUDEVENT2="3500">
+    <COMMENTAIRE>LPN 1900 m jeudi soir, en baisse vers 1200/1300 m à partir de la fin de nuit. Précipitations éparses, devenant encore plus rares l'après-midi. Sur la période : cumuls faibles, 1 à 5 cm possibles.</COMMENTAIRE>
+    <ECHEANCE DATE="2023-11-17T06:00:00" FF1="70" DD1="NO" FF2="90" DD2="NO" ISO0="1600" PLUIENEIGE="1300" TEMPSSENSIBLE="80" MERNUAGES="-1"/>
+    <ECHEANCE DATE="2023-11-17T12:00:00" FF1="85" DD1="N" FF2="100" DD2="NO" ISO0="1500" PLUIENEIGE="1200" TEMPSSENSIBLE="80" MERNUAGES="-1"/>
+    <ECHEANCE DATE="2023-11-17T18:00:00" FF1="90" DD1="N" FF2="110" DD2="NO" ISO0="1800" PLUIENEIGE="-1" TEMPSSENSIBLE="3" MERNUAGES="-1"/>
+    <ECHEANCE DATE="2023-11-18T00:00:00" FF1="95" DD1="N" FF2="115" DD2="NO" ISO0="2200" PLUIENEIGE="-1" TEMPSSENSIBLE="2" MERNUAGES="-1"/>
+    <ImageMeteo>apercu_meteo_15.png</ImageMeteo>
+  </METEO>
+  <BSH>
+    <METEO>
+      <ECHEANCE DATE="2023-11-10T06:00:00" FF1="" DD1="Mq" FF2="" DD2="Mq" ISO0="" PLUIENEIGE="-1" TEMPSSENSIBLE=""/>
+      <ECHEANCE DATE="2023-11-10T12:00:00" FF1="" DD1="Mq" FF2="" DD2="Mq" ISO0="" PLUIENEIGE="-1" TEMPSSENSIBLE=""/>
+      <ECHEANCE DATE="2023-11-10T18:00:00" FF1="" DD1="Mq" FF2="" DD2="Mq" ISO0="" PLUIENEIGE="-1" TEMPSSENSIBLE=""/>
+      <ECHEANCE DATE="2023-11-11T00:00:00" FF1="" DD1="Mq" FF2="" DD2="Mq" ISO0="" PLUIENEIGE="-1" TEMPSSENSIBLE=""/>
+      <ECHEANCE DATE="2023-11-11T06:00:00" FF1="60" DD1="NO" FF2="75" DD2="NO" ISO0="1300" PLUIENEIGE="1000" TEMPSSENSIBLE="80"/>
+      <ECHEANCE DATE="2023-11-11T12:00:00" FF1="50" DD1="NO" FF2="70" DD2="NO" ISO0="1300" PLUIENEIGE="-1" TEMPSSENSIBLE="2"/>
+      <ECHEANCE DATE="2023-11-11T18:00:00" FF1="45" DD1="NO" FF2="65" DD2="NO" ISO0="1600" PLUIENEIGE="-1" TEMPSSENSIBLE="6"/>
+      <ECHEANCE DATE="2023-11-12T00:00:00" FF1="35" DD1="NO" FF2="55" DD2="NO" ISO0="1800" PLUIENEIGE="-1" TEMPSSENSIBLE="4"/>
+      <ECHEANCE DATE="2023-11-12T06:00:00" FF1="90" DD1="NO" FF2="110" DD2="NO" ISO0="2400" PLUIENEIGE="2200" TEMPSSENSIBLE="53"/>
+      <ECHEANCE DATE="2023-11-12T12:00:00" FF1="65" DD1="NO" FF2="80" DD2="NO" ISO0="2200" PLUIENEIGE="2000" TEMPSSENSIBLE="53"/>
+      <ECHEANCE DATE="2023-11-12T18:00:00" FF1="65" DD1="NO" FF2="80" DD2="NO" ISO0="2200" PLUIENEIGE="2000" TEMPSSENSIBLE="70"/>
+      <ECHEANCE DATE="2023-11-13T00:00:00" FF1="35" DD1="O" FF2="65" DD2="NO" ISO0="2700" PLUIENEIGE="2500" TEMPSSENSIBLE="51"/>
+      <ECHEANCE DATE="2023-11-13T06:00:00" FF1="35" DD1="O" FF2="65" DD2="NO" ISO0="2800" PLUIENEIGE="2600" TEMPSSENSIBLE="51"/>
+      <ECHEANCE DATE="2023-11-13T12:00:00" FF1="40" DD1="O" FF2="70" DD2="O" ISO0="3100" PLUIENEIGE="-1" TEMPSSENSIBLE="3"/>
+      <ECHEANCE DATE="2023-11-13T18:00:00" FF1="40" DD1="O" FF2="65" DD2="O" ISO0="3100" PLUIENEIGE="2900" TEMPSSENSIBLE="71"/>
+      <ECHEANCE DATE="2023-11-14T00:00:00" FF1="55" DD1="O" FF2="80" DD2="O" ISO0="3200" PLUIENEIGE="3000" TEMPSSENSIBLE="51"/>
+      <ECHEANCE DATE="2023-11-14T06:00:00" FF1="60" DD1="O" FF2="85" DD2="O" ISO0="3200" PLUIENEIGE="2900" TEMPSSENSIBLE="51"/>
+      <ECHEANCE DATE="2023-11-14T12:00:00" FF1="50" DD1="O" FF2="75" DD2="O" ISO0="3300" PLUIENEIGE="3000" TEMPSSENSIBLE="53"/>
+      <ECHEANCE DATE="2023-11-14T18:00:00" FF1="55" DD1="O" FF2="95" DD2="O" ISO0="3200" PLUIENEIGE="2900" TEMPSSENSIBLE="53"/>
+      <ECHEANCE DATE="2023-11-15T00:00:00" FF1="50" DD1="O" FF2="85" DD2="O" ISO0="2700" PLUIENEIGE="2400" TEMPSSENSIBLE="71"/>
+      <ECHEANCE DATE="2023-11-15T06:00:00" FF1="60" DD1="O" FF2="100" DD2="O" ISO0="2300" PLUIENEIGE="2000" TEMPSSENSIBLE="71"/>
+      <ECHEANCE DATE="2023-11-15T12:00:00" FF1="25" DD1="O" FF2="80" DD2="NO" ISO0="2300" PLUIENEIGE="-1" TEMPSSENSIBLE="1"/>
+      <ECHEANCE DATE="2023-11-15T18:00:00" FF1="25" DD1="O" FF2="75" DD2="NO" ISO0="2500" PLUIENEIGE="-1" TEMPSSENSIBLE="0"/>
+      <ECHEANCE DATE="2023-11-16T00:00:00" FF1="35" DD1="NO" FF2="55" DD2="NO" ISO0="2600" PLUIENEIGE="-1" TEMPSSENSIBLE="2"/>
+      <ECHEANCE DATE="2023-11-16T06:00:00" FF1="30" DD1="O" FF2="50" DD2="NO" ISO0="2700" PLUIENEIGE="-1" TEMPSSENSIBLE="6"/>
+      <ECHEANCE DATE="2023-11-16T12:00:00" FF1="40" DD1="O" FF2="55" DD2="O" ISO0="2900" PLUIENEIGE="2600" TEMPSSENSIBLE="51"/>
+      <ECHEANCE DATE="2023-11-16T18:00:00" FF1="55" DD1="O" FF2="70" DD2="O" ISO0="3000" PLUIENEIGE="2800" TEMPSSENSIBLE="71"/>
+      <ECHEANCE DATE="2023-11-17T00:00:00" FF1="65" DD1="O" FF2="85" DD2="O" ISO0="2300" PLUIENEIGE="2000" TEMPSSENSIBLE="71"/>
+    </METEO>
+    <ENNEIGEMENTS>
+      <ENNEIGEMENT DATE="2023-11-10T00:00:00" LimiteSud="1500" LimiteNord="1500">
+        <NIVEAU ALTI="1500" N="2" S="2"/>
+        <NIVEAU ALTI="2000" N="40" S="25"/>
+        <NIVEAU ALTI="2500" N="95" S="75"/>
+      </ENNEIGEMENT>
+      <ENNEIGEMENT DATE="2023-11-11T00:00:00" LimiteSud="1300" LimiteNord="1300">
+        <NIVEAU ALTI="1500" N="5" S="5"/>
+        <NIVEAU ALTI="2000" N="50" S="35"/>
+        <NIVEAU ALTI="2500" N="105" S="85"/>
+      </ENNEIGEMENT>
+      <ENNEIGEMENT DATE="2023-11-12T06:00:00" LimiteSud="1500" LimiteNord="1500">
+        <NIVEAU ALTI="1500" N="5" S="5"/>
+        <NIVEAU ALTI="2000" N="45" S="30"/>
+        <NIVEAU ALTI="2500" N="110" S="90"/>
+      </ENNEIGEMENT>
+      <ENNEIGEMENT DATE="2023-11-13T00:00:00" LimiteSud="1800" LimiteNord="1900">
+        <NIVEAU ALTI="1500" N="0" S="0"/>
+        <NIVEAU ALTI="2000" N="25" S="10"/>
+        <NIVEAU ALTI="2500" N="115" S="95"/>
+      </ENNEIGEMENT>
+      <ENNEIGEMENT DATE="2023-11-14T00:00:00" LimiteSud="2100" LimiteNord="1900">
+        <NIVEAU ALTI="1500" N="0" S="0"/>
+        <NIVEAU ALTI="2000" N="20" S="0"/>
+        <NIVEAU ALTI="2500" N="105" S="80"/>
+      </ENNEIGEMENT>
+      <ENNEIGEMENT DATE="2023-11-15T00:00:00" LimiteSud="2300" LimiteNord="2100">
+        <NIVEAU ALTI="1500" N="0" S="0"/>
+        <NIVEAU ALTI="2000" N="0" S="0"/>
+        <NIVEAU ALTI="2500" N="95" S="60"/>
+      </ENNEIGEMENT>
+      <ENNEIGEMENT DATE="2023-11-16T00:00:00" LimiteSud="2300" LimiteNord="2100">
+        <NIVEAU ALTI="1500" N="0" S="0"/>
+        <NIVEAU ALTI="2000" N="0" S="0"/>
+        <NIVEAU ALTI="2500" N="90" S="55"/>
+      </ENNEIGEMENT>
+    </ENNEIGEMENTS>
+    <NEIGEFRAICHE ALTITUDESS="1800">
+      <NEIGE24H DATE="2023-11-11T00:00:00" SS24Min="5" SS24Max="10"/>
+      <NEIGE24H DATE="2023-11-12T06:00:00" SS24Min="0" SS24Max="5"/>
+      <NEIGE24H DATE="2023-11-13T00:00:00" SS24Min="0" SS24Max="0"/>
+      <NEIGE24H DATE="2023-11-14T00:00:00" SS24Min="0" SS24Max="0"/>
+      <NEIGE24H DATE="2023-11-15T00:00:00" SS24Min="0" SS24Max="0"/>
+      <NEIGE24H DATE="2023-11-16T00:00:00" SS24Min="0" SS24Max="0"/>
+    </NEIGEFRAICHE>
+    <RISQUES>
+      <RISQUE DATE="2023-11-10T00:00:00" RISQUEMAXI="3"/>
+      <RISQUE DATE="2023-11-11T00:00:00" RISQUEMAXI="3"/>
+      <RISQUE DATE="2023-11-12T00:00:00" RISQUEMAXI="3"/>
+      <RISQUE DATE="2023-11-13T00:00:00" RISQUEMAXI="3"/>
+      <RISQUE DATE="2023-11-14T00:00:00" RISQUEMAXI="3"/>
+      <RISQUE DATE="2023-11-15T00:00:00" RISQUEMAXI="2"/>
+      <RISQUE DATE="2023-11-16T00:00:00" RISQUEMAXI="2"/>
+    </RISQUES>
+    <Image7derniersjours>sept_derniers_jours_15.png</Image7derniersjours>
+    <Image7derniersjours_portrait>sept_derniers_jours_portrait_15.png</Image7derniersjours_portrait>
+  </BSH>
+  <TexteMeta>
+    <Vigilance>Pour consulter la vigilance en cours, veuillez vous rendre sur le site <a href="https://vigilance.meteofrance.fr/fr">https://vigilance.meteofrance.fr/fr</a></Vigilance>
+    <EnteteGenerique><br/><b>* * * * * * * * * * * * * * * * * *</b><br/>Nous rencontrons actuellement des problèmes techniques d'affichage dans notre rubrique "Risques-avalanche". <br/><br/><br/>
+Pour accéder aux informations de ce bulletin d'estimation du risque d'avalanches, <br/><b>merci de consulter uniquement les informations contenues dans les fichiers au format PDF, en haut à gauche de cette page.</b> <br/><br/>
+Nos équipes font le maximum pour corriger rapidement ces problèmes. <br/>
+En nous excusant pour la gêne occasionnée.<br/><br/><b>* * * * * * * * * * * * * * * * * * </b><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/></EnteteGenerique>
+    <BasDePageGenerique/>
+    <LienDocumentation/>
+    <Partenaires>Rédigé par Météo-France avec la contribution des observateurs du réseau nivo-météorologique. Partenariat : ANMSM (Maires de Stations de Montagne), DSF (Domaines Skiables de France), ADSP (Directeurs de Pistes et de la Sécurité des Stations de Sports d'Hiver) et autres acteurs de la montagne.</Partenaires>
+  </TexteMeta>
+</BULLETINS_NEIGE_AVALANCHE>
