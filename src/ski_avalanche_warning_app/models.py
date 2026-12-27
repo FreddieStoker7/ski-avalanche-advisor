@@ -5,7 +5,7 @@ citations and the disclaimer. Later steps change what fills them, not their shap
 """
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -14,6 +14,7 @@ from pydantic import (
     StringConstraints,
     computed_field,
     field_validator,
+    model_validator,
 )
 
 DISCLAIMER = (
@@ -59,12 +60,19 @@ class DangerSummary(BaseModel):
     valid_for: date  # the day the rating applies to
     riskiest_aspects: list[Aspect] = Field(default_factory=list)
     above_m: int | None = Field(default=None, gt=0)  # danger concentrated above this altitude
+    below_m: int | None = Field(default=None, gt=0)  # danger concentrated below this altitude
 
     @field_validator("riskiest_aspects", mode="after")
     @classmethod
     def _compass_order(cls, value: list[Aspect]) -> list[Aspect]:
         present = set(value)
         return [aspect for aspect in ASPECT_ORDER if aspect in present]
+
+    @model_validator(mode="after")
+    def _one_altitude_at_most(self) -> Self:
+        if self.above_m is not None and self.below_m is not None:
+            raise ValueError("a summary has above_m or below_m, not both")
+        return self
 
     @computed_field
     @property

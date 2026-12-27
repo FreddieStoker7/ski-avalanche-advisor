@@ -39,5 +39,20 @@ def test_json_includes_level_name_and_iso_date() -> None:
         "valid_for": "2026-12-18",
         "riskiest_aspects": [],
         "above_m": 2200,
+        "below_m": None,
         "level_name": "Considerable",
     }
+
+
+def test_below_altitude_kept() -> None:
+    assert summary(below_m=2200).below_m == 2200
+
+
+def test_above_and_below_together_refused() -> None:
+    with pytest.raises(ValidationError, match="not both"):
+        summary(above_m=2200, below_m=2200)
+
+
+def test_below_must_be_positive() -> None:
+    with pytest.raises(ValidationError):
+        summary(below_m=0)

@@ -35,7 +35,7 @@ def format_altitude(metres: int) -> str:
 
 
 def describe_slopes(summary: DangerSummary) -> str | None:
-    """Say which slopes are riskiest, e.g. 'N, NE, E above 2,200 m'.
+    """Say which slopes are riskiest, e.g. 'N, NE, E above 2,200 m' or 'all aspects below 1,800 m'.
 
     None when the bulletin singles out neither directions nor an altitude.
     """
@@ -43,7 +43,12 @@ def describe_slopes(summary: DangerSummary) -> str | None:
         aspects = "all aspects"
     else:
         aspects = ", ".join(summary.riskiest_aspects)
-    altitude = f"above {format_altitude(summary.above_m)}" if summary.above_m else ""
+    if summary.above_m:
+        altitude = f"above {format_altitude(summary.above_m)}"
+    elif summary.below_m:
+        altitude = f"below {format_altitude(summary.below_m)}"
+    else:
+        altitude = ""
     return " ".join(part for part in (aspects, altitude) if part) or None
 
 

@@ -160,3 +160,19 @@ def test_page_has_loading_state_script() -> None:
 def test_page_fits_phone_screens() -> None:
     r = client.get("/")
     assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in r.text
+
+
+@pytest.mark.parametrize(("aspects", "expected"), [
+    (["N", "NE", "E"], "N, NE, E below 2,200 m"),
+    (list(ASPECT_ORDER), "all aspects below 2,200 m"),
+    ([], "below 2,200 m"),
+])
+def test_slopes_below_an_altitude(aspects: list[str], expected: str) -> None:
+    below = DangerSummary(level=3, valid_for=date(2026, 12, 18), riskiest_aspects=aspects, below_m=2200)
+    assert describe_slopes(below) == expected
+
+
+def test_summary_shows_slopes_below(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve(monkeypatch, summary=DangerSummary(
+        level=3, valid_for=date(2026, 12, 18), riskiest_aspects=["N", "NE", "E"], below_m=2200))
+    assert "Riskiest slopes: N, NE, E below 2,200 m" in client.get("/", params={"q": "q"}).text
