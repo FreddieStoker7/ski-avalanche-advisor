@@ -5,9 +5,11 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from ski_avalanche_warning_app.bulletin import (
-    MAX_BULLETIN_BYTES, PARIS, BulletinError, CleanText, Danger, Location, OptionalLevel,
-    OptionalText, ParisDateTime, XmlBool, read_bulletin_xml,
+    MAX_BULLETIN_BYTES, PARIS, AvalancheProblems, BulletinError, CleanText, Danger, Location,
+    NewSnow, OptionalLevel, OptionalText, ParisDateTime, Slopes, SnowDepths, XmlBool,
+    read_bulletin_xml,
 )
+from ski_avalanche_warning_app.models import ASPECT_ORDER
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bulletins"
 LATEST = "Oisans_20261216160400"
@@ -186,3 +188,94 @@ def test_danger_missing_attribute_refused() -> None:
 def test_danger_bad_split_refused(attrs: dict) -> None:
     with pytest.raises(ValidationError, match="split"):
         Danger.model_validate(attrs)
+
+
+ALL_TRUE = {aspect: "true" for aspect in ASPECT_ORDER} | {"COMMENTAIRE": ""}
+problems = TypeAdapter(AvalancheProblems)
+
+
+def test_slopes_true_aspects_in_compass_order() -> None:
+    s = Slopes.model_validate(ALL_TRUE | {"S": "false", "NE": "false", "COMMENTAIRE": " en altitude "})
+    assert (s.riskiest_aspects, s.comment) == (["N", "E", "SE", "SW", "W", "NW"], "en altitude")
+
+
+def test_slopes_none_marked() -> None:
+    s = Slopes.model_validate({aspect: "false" for aspect in ASPECT_ORDER} | {"COMMENTAIRE": ""})
+    assert (s.riskiest_aspects, s.comment) == ([], None)
+
+
+@pytest.mark.parametrize("value", ["yes", "True", "1", ""])
+def test_slopes_only_true_or_false(value: str) -> None:
+    with pytest.raises(ValidationError, match="SE"):
+        Slopes.model_validate(ALL_TRUE | {"SE": value})
+
+
+def test_slopes_missing_aspect_refused() -> None:
+    with pytest.raises(ValidationError, match="NW"):
+        Slopes.model_validate({k: v for k, v in ALL_TRUE.items() if k != "NW"})
+
+
+@pytest.mark.parametrize(("sat", "names"), [
+    ({"SAT1": "2", "SAT2": ""}, ["Wind-drifted snow"]),
+    ({"SAT1": "4", "SAT2": "5"}, ["Wet snow", "Gliding snow"]),
+    ({"SAT1": "1", "SAT2": "3"}, ["New snow", "Persistent weak layers"]),
+    ({"SAT1": "6", "SAT2": ""}, ["No distinct avalanche problem"]),
+])
+def test_problem_codes_named(sat: dict, names: list[str]) -> None:
+    assert problems.validate_python(sat) == names
+
+
+@pytest.mark.parametrize("sat", [
+    {"SAT1": "", "SAT2": ""}, {"SAT1": "7", "SAT2": ""}, {"SAT1": "2", "SAT2": "0"}, {"SAT2": "2"},
+])
+def test_unknown_problem_codes_refused(sat: dict) -> None:
+    with pytest.raises(ValidationError, match="SAT"):
+        problems.validate_python(sat)
+
+
+DEPTHS = {"DATE": "2026-12-16T00:00:00", "LimiteSud": "1600", "LimiteNord": "1500",
+          "NIVEAU": [{"ALTI": "1500", "N": "5", "S": "0"}, {"ALTI": "2000", "N": "65", "S": "30"}]}
+
+
+def test_snow_depths_read() -> None:
+    d = SnowDepths.model_validate(DEPTHS)
+    assert (d.measured_on, d.snow_line_south_m, d.snow_line_north_m) == (date(2026, 12, 16), 1600, 1500)
+    assert [(r.altitude_m, r.north_cm, r.south_cm) for r in d.rows] == [(1500, 5, 0), (2000, 65, 30)]
+
+
+def test_negative_snow_depth_refused() -> None:
+    with pytest.raises(ValidationError):
+        SnowDepths.model_validate(DEPTHS | {"NIVEAU": [{"ALTI": "1500", "N": "-1", "S": "0"}]})
+
+
+SIX_DAYS = [("0", "0"), ("0", "1"), ("0", "0"), ("0", "0"), ("0", "0"), ("0", "2")]
+
+
+def new_snow(days: list[tuple[str, str]]) -> dict:
+    return {"ALTITUDESS": "1800", "NEIGE24H": [
+        {"DATE": f"2026-12-{13 + i}T00:00:00", "SS24Min": lo, "SS24Max": hi, "RR24": "0"}
+        for i, (lo, hi) in enumerate(days)]}
+
+
+def test_new_snow_read_and_last_two_days_are_forecasts() -> None:
+    ns = NewSnow.model_validate(new_snow(SIX_DAYS))
+    assert ns.altitude_m == 1800
+    assert [(d.day.day, d.min_cm, d.max_cm, d.forecast) for d in ns.days] == [
+        (13, 0, 0, False), (14, 0, 1, False), (15, 0, 0, False),
+        (16, 0, 0, False), (17, 0, 0, True), (18, 0, 2, True)]
+
+
+def test_new_snow_blank_is_no_value() -> None:
+    first = NewSnow.model_validate(new_snow([("0", "")] + SIX_DAYS[1:])).days[0]
+    assert (first.min_cm, first.max_cm) == (0, None)
+
+
+def test_new_snow_min_above_max_refused() -> None:
+    with pytest.raises(ValidationError, match="SS24Min"):
+        NewSnow.model_validate(new_snow([("5", "2")] + SIX_DAYS[1:]))
+
+
+@pytest.mark.parametrize("count", [5, 7])
+def test_new_snow_needs_six_days(count: int) -> None:
+    with pytest.raises(ValidationError, match="NEIGE24H"):
+        NewSnow.model_validate(new_snow((SIX_DAYS * 2)[:count]))

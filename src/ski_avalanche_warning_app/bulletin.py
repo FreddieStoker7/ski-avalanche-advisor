@@ -30,6 +30,8 @@ from pydantic import (
 )
 from zoneinfo import ZoneInfo
 
+from ski_avalanche_warning_app.models import ASPECT_ORDER, Aspect
+
 OISANS_MASSIF_ID = 15
 MAX_BULLETIN_BYTES = 1_000_000  # real bulletins are about 15 KB
 PARIS = ZoneInfo("Europe/Paris")
@@ -243,4 +245,113 @@ class Danger(BaseModel):
             or self.location2.side not in ("O", "N")
         ):
             raise ValueError("an area split needs LOC1 'E' or 'S', LOC2 'O' or 'N', RISQUE2 and an empty ALTITUDE")
+        return self
+
+
+# The riskiest slopes (<PENTE>)
+
+
+class Slopes(BaseModel):
+    """Which compass-facing slopes the bulletin marks as riskiest."""
+
+    n: XmlBool = Field(validation_alias="N")
+    ne: XmlBool = Field(validation_alias="NE")
+    e: XmlBool = Field(validation_alias="E")
+    se: XmlBool = Field(validation_alias="SE")
+    s: XmlBool = Field(validation_alias="S")
+    sw: XmlBool = Field(validation_alias="SW")
+    w: XmlBool = Field(validation_alias="W")
+    nw: XmlBool = Field(validation_alias="NW")
+    comment: OptionalText = Field(validation_alias="COMMENTAIRE")
+
+    @computed_field
+    @property
+    def riskiest_aspects(self) -> list[Aspect]:
+        return [aspect for aspect in ASPECT_ORDER if getattr(self, aspect.lower())]
+
+
+# The avalanche problems (<SitAvalTyp>), with their European (EAWS) English names.
+# Code order from Météo-France's Guide avalanche 2025, p. 13.
+
+AvalancheProblem = Literal[
+    "New snow",
+    "Wind-drifted snow",
+    "Persistent weak layers",
+    "Wet snow",
+    "Gliding snow",
+    "No distinct avalanche problem",  # not the same as "safe"
+]
+AVALANCHE_PROBLEMS: dict[str, AvalancheProblem] = {
+    "1": "New snow",
+    "2": "Wind-drifted snow",
+    "3": "Persistent weak layers",
+    "4": "Wet snow",
+    "5": "Gliding snow",
+    "6": "No distinct avalanche problem",
+}
+
+
+def _problems_from_codes(value: Any) -> list[str]:
+    if not isinstance(value, dict):
+        raise ValueError("expected the SitAvalTyp attributes SAT1 and SAT2")
+    first, second = value.get("SAT1", ""), value.get("SAT2", "")
+    if first not in AVALANCHE_PROBLEMS:
+        raise ValueError(f"SAT1 must be an avalanche problem code 1-6, got {first!r}")
+    if second and second not in AVALANCHE_PROBLEMS:
+        raise ValueError(f"SAT2 must be empty or an avalanche problem code 1-6, got {second!r}")
+    return [AVALANCHE_PROBLEMS[code] for code in (first, second) if code]
+
+
+AvalancheProblems = Annotated[
+    list[AvalancheProblem],
+    BeforeValidator(_problems_from_codes),
+    Field(min_length=1, max_length=2),
+]
+
+
+# Snow depths (<ENNEIGEMENT>) and new snow (<NEIGEFRAICHE>)
+
+
+class SnowDepthRow(BaseModel):
+    altitude_m: PositiveInt = Field(validation_alias="ALTI")
+    north_cm: NonNegativeInt = Field(validation_alias="N")
+    south_cm: NonNegativeInt = Field(validation_alias="S")
+
+
+class SnowDepths(BaseModel):
+    """Snow on the ground, measured the day the bulletin was written."""
+
+    measured_on: date = Field(validation_alias="DATE")
+    # The altitude from which the snow cover is continuous, on south and north slopes.
+    snow_line_south_m: NonNegativeInt = Field(validation_alias="LimiteSud")
+    snow_line_north_m: NonNegativeInt = Field(validation_alias="LimiteNord")
+    rows: list[SnowDepthRow] = Field(validation_alias="NIVEAU", min_length=1)
+
+
+class NewSnowDay(BaseModel):
+    """New snow over 24 hours. A blank min or max means Météo-France gave no figure."""
+
+    day: date = Field(validation_alias="DATE")
+    min_cm: OptionalNonNegativeInt = Field(validation_alias="SS24Min")
+    max_cm: OptionalNonNegativeInt = Field(validation_alias="SS24Max")
+    forecast: bool = False  # set by NewSnow: true for a forecast, false for a measurement
+
+    @model_validator(mode="after")
+    def _min_not_above_max(self) -> Self:
+        if self.min_cm is not None and self.max_cm is not None and self.min_cm > self.max_cm:
+            raise ValueError(f"SS24Min {self.min_cm} is more than SS24Max {self.max_cm}")
+        return self
+
+
+class NewSnow(BaseModel):
+    """Six days of new snow at one altitude: 4 measured, then 2 forecast."""
+
+    altitude_m: PositiveInt = Field(validation_alias="ALTITUDESS")
+    days: list[NewSnowDay] = Field(validation_alias="NEIGE24H", min_length=6, max_length=6)
+
+    @model_validator(mode="after")
+    def _mark_forecasts(self) -> Self:
+        # The format guide: "4 analyses + 2 prévisions".
+        for day in self.days[-2:]:
+            day.forecast = True
         return self
