@@ -14,7 +14,6 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self
 from xml.etree.ElementTree import Element
 
-import defusedxml
 import defusedxml.ElementTree as SafeET
 from pydantic import (
     AfterValidator,
@@ -43,6 +42,8 @@ ROOT_TAG = "BULLETINS_NEIGE_AVALANCHE"  # the format used since November 2023
 SECTIONS = ("CARTOUCHERISQUE", "STABILITE", "QUALITE", "ENNEIGEMENT", "NEIGEFRAICHE", "METEO")
 # Rows that repeat. They are always lists, even when a section has only one.
 REPEATED_TAGS = frozenset({"NIVEAU", "NEIGE24H", "ECHEANCE"})
+# Kept sections nest about 2 levels deep; anything far deeper is not a bulletin.
+MAX_DEPTH = 10
 
 
 class BulletinError(ValueError):
@@ -61,7 +62,9 @@ def read_bulletin_xml(xml: bytes) -> dict[str, Any]:
     try:
         # forbid_dtd: real bulletins have no DTD, and refusing one blocks entity tricks.
         root = SafeET.fromstring(xml, forbid_dtd=True)
-    except (defusedxml.DefusedXmlException, SafeET.ParseError) as err:
+    except (SafeET.ParseError, ValueError, LookupError) as err:
+        # ValueError covers defusedxml's refusals and unsupported encodings;
+        # LookupError an encoding name Python doesn't know.
         raise BulletinError(f"not readable XML: {err}") from err
     if root.tag != ROOT_TAG:
         raise BulletinError(
@@ -77,16 +80,23 @@ def read_bulletin_xml(xml: bytes) -> dict[str, Any]:
     return data
 
 
-def _element_to_dict(element: Element) -> dict[str, Any]:
-    result: dict[str, Any] = dict(element.attrib)
+def _element_to_dict(element: Element, depth: int = 0) -> dict[str, Any]:
+    if depth > MAX_DEPTH:
+        raise BulletinError(f"<{element.tag}> is nested too deeply for a bulletin")
+    grouped: dict[str, list[Any]] = {}
     for child in element:
-        value = _element_to_dict(child) if child.attrib or len(child) else (child.text or "")
-        if child.tag in REPEATED_TAGS:
-            result.setdefault(child.tag, []).append(value)
-        elif child.tag in result:
-            raise BulletinError(f"<{child.tag}> appears more than once in <{element.tag}>")
-        else:
-            result[child.tag] = value
+        value = (
+            _element_to_dict(child, depth + 1) if child.attrib or len(child) else (child.text or "")
+        )
+        grouped.setdefault(child.tag, []).append(value)
+    result: dict[str, Any] = dict(element.attrib)
+    for tag, values in grouped.items():
+        if tag in result:  # also an attribute: keep both, so neither passes as the one value
+            values = [result[tag], *values]
+        # Any name given more than once becomes a list. A list is never valid text or a
+        # section, so a repeated field the models read is refused, while a repeated element
+        # Météo-France adds one day is simply ignored.
+        result[tag] = values if tag in REPEATED_TAGS or len(values) > 1 else values[0]
     return result
 
 
@@ -182,6 +192,8 @@ class Danger(BaseModel):
     @classmethod
     def read_location(cls, value: str) -> Location | dict | None:
         """Read LOC1 or LOC2: "" (no split), "<2200", ">2200", or an area letter E, S, O or N."""
+        if not isinstance(value, str):
+            raise ValueError("expected the location as text")
         if value == "":
             return None  # a single band: no split
         if value.startswith("<"):
@@ -306,6 +318,8 @@ def _problems_from_codes(value: Any) -> list[str]:
     if not isinstance(value, dict):
         raise ValueError("expected the SitAvalTyp attributes SAT1 and SAT2")
     first, second = value.get("SAT1", ""), value.get("SAT2", "")
+    if not isinstance(first, str) or not isinstance(second, str):
+        raise ValueError("expected SAT1 and SAT2 as text")
     if first not in AVALANCHE_PROBLEMS:
         raise ValueError(f"SAT1 must be an avalanche problem code 1-6, got {first!r}")
     if second and second not in AVALANCHE_PROBLEMS:

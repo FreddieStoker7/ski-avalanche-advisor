@@ -105,3 +105,31 @@ def test_fetch_network_error_passed_on() -> None:
 
     with pytest.raises(LiveFetchError, match="Could not reach"):
         fetch_with(handler)
+
+
+def test_settings_strip_whitespace_around_the_key() -> None:
+    settings = MeteoFranceSettings(api_key=f"  {FAKE_KEY}\n", _env_file=None)
+    assert settings.api_key.get_secret_value() == FAKE_KEY
+
+
+def test_settings_refuse_a_blank_key() -> None:
+    with pytest.raises(ValidationError):
+        MeteoFranceSettings(api_key=" \n ", _env_file=None)
+
+
+@pytest.mark.parametrize("bad", ["test key-not-real", "tést-key-not-real", "test-key\x00not-real"])
+def test_settings_refuse_a_malformed_key_without_showing_it(bad: str) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        MeteoFranceSettings(api_key=bad, _env_file=None)
+    assert bad not in str(excinfo.value) and "not-real" not in str(excinfo.value)
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ReadTimeout])
+def test_fetch_errors_do_not_carry_the_request(error: type[httpx.RequestError]) -> None:
+    # The httpx error holds the request, and with it the key header: don't chain it.
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error("failed", request=request)
+
+    with pytest.raises(LiveFetchError) as excinfo:
+        fetch_with(handler)
+    assert excinfo.value.__cause__ is None and excinfo.value.__suppress_context__

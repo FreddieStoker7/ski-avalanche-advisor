@@ -42,12 +42,28 @@ def test_reader_keeps_a_single_row_as_a_list() -> None:
     assert data["ENNEIGEMENT"]["NIVEAU"] == [{"ALTI": "1500", "N": "1", "S": "0"}]
 
 
-@pytest.mark.parametrize("body", [
-    '<CARTOUCHERISQUE><RISQUE RISQUE1="1"/><RISQUE RISQUE1="5"/></CARTOUCHERISQUE>',
-    "<QUALITE><TEXTE>a</TEXTE></QUALITE><QUALITE><TEXTE>b</TEXTE></QUALITE>",
-])
-def test_reader_refuses_a_repeated_element(body: str) -> None:
-    with pytest.raises(BulletinError, match="RISQUE|QUALITE"):
+def test_reader_refuses_a_repeated_section() -> None:
+    with pytest.raises(BulletinError, match="QUALITE"):
+        read_bulletin_xml(doc("<QUALITE><TEXTE>a</TEXTE></QUALITE><QUALITE><TEXTE>b</TEXTE></QUALITE>"))
+
+
+def test_reader_keeps_every_copy_of_a_repeated_element() -> None:
+    # A list is never valid text or a section, so a repeated field the models read is
+    # refused, while a repeated element Météo-France adds one day is simply ignored.
+    data = read_bulletin_xml(doc('<CARTOUCHERISQUE><Lien a="1"/><Lien a="2"/></CARTOUCHERISQUE>'))
+    assert data["CARTOUCHERISQUE"]["Lien"] == [{"a": "1"}, {"a": "2"}]
+
+
+@pytest.mark.parametrize("encoding", ["bogus", "EUC-JP", "utf-32"])
+def test_reader_refuses_unusable_encodings(encoding: str) -> None:
+    xml = f'<?xml version="1.0" encoding="{encoding}"?><BULLETINS_NEIGE_AVALANCHE ID="15"/>'
+    with pytest.raises(BulletinError):
+        read_bulletin_xml(xml.encode())
+
+
+def test_reader_refuses_deep_nesting() -> None:
+    body = "<QUALITE>" + "<a>" * 50_000 + "</a>" * 50_000 + "</QUALITE>"
+    with pytest.raises(BulletinError, match="nested"):
         read_bulletin_xml(doc(body))
 
 
@@ -487,3 +503,23 @@ def test_your_turn_3_no_altitude_for_an_area_split() -> None:  # invented
 
 def test_your_turn_3_no_slopes_marked() -> None:
     assert parse_fixture("Oisans_20240130152130").danger_summary().riskiest_aspects == []
+
+
+def test_unknown_repeated_elements_are_ignored() -> None:  # invented addition to the format
+    b = parse_bulletin(edited(LATEST, (b"<AVIS/>", b'<AVIS/><Lien href="a"/><Lien href="b"/>')))
+    assert b.danger.max_level == 2
+
+
+def test_repeated_field_refused() -> None:  # invented
+    assert "AVIS" in refusal(edited(LATEST, (b"<AVIS/>", b"<AVIS/><AVIS/>")))
+
+
+def test_location_given_as_an_element_refused() -> None:  # an element where the format has an attribute
+    with pytest.raises(ValidationError, match="LOC1"):
+        Danger.model_validate(SPLIT | {"LOC1": {"x": "1"}})
+
+
+@pytest.mark.parametrize("sat", [{"SAT1": {"x": "1"}, "SAT2": ""}, {"SAT1": "2", "SAT2": {"x": "1"}}])
+def test_problem_code_given_as_an_element_refused(sat: dict) -> None:
+    with pytest.raises(ValidationError, match="SAT"):
+        problems.validate_python(sat)
