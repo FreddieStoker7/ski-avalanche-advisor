@@ -9,3 +9,6 @@
 docs
 infra
 tests
+
+# Local secrets: never in the image
+.env

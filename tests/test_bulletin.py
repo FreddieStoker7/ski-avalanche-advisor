@@ -11,7 +11,7 @@ from ski_avalanche_warning_app.bulletin import (
     XmlDay,
     parse_bulletin, read_bulletin_xml,
 )
-from ski_avalanche_warning_app.models import ASPECT_ORDER
+from ski_avalanche_warning_app.models import ASPECT_ORDER, DangerSummary
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bulletins"
 LATEST = "Oisans_20261216160400"
@@ -437,3 +437,53 @@ def test_missing_resume_refused() -> None:
 def test_parse_passes_on_file_errors() -> None:
     with pytest.raises(BulletinError):
         parse_bulletin(b"")
+
+
+SUMMARIES = [  # (file, level, above_m). No real Oisans bulletin has its lower band higher.
+    ("Oisans_20231116154057", 2, 3000), ("Oisans_20231210150813", 4, None),
+    ("Oisans_20240118154046", 3, 2000), ("Oisans_20240130152130", 1, None),
+    ("Oisans_20240215154149", 2, None), ("Oisans_20240327163431", 4, 2200),
+    ("Oisans_20240505160634", 3, 2500), ("Oisans_20241107151309", 1, None),
+    ("Oisans_20241216161000", 3, 1800), ("Oisans_20241222154900", 4, None),
+    ("Oisans_20241228151900", 2, None), ("Oisans_20250109154200", 4, 2200),
+    ("Oisans_20250309155500", 2, 2000), ("Oisans_20250310082800", 3, 2000),
+    ("Oisans_20250430155300", 2, None), ("Oisans_20251201154800", 2, 2000),
+    ("Oisans_20260211155700", 5, 2000),  # 4 below, 4 rising to 5 above: the rise decides it
+    ("Oisans_20261210162900", 3, 1800), ("Oisans_20261210165900", 3, 1800),
+    ("Oisans_20261216160400", 2, 2200),
+]
+
+
+def test_your_turn_3_latest_bulletin() -> None:
+    assert parse_fixture(LATEST).danger_summary() == DangerSummary(
+        level=2, valid_for=date(2026, 12, 17),
+        riskiest_aspects=["N", "NE", "E", "SE", "SW", "W", "NW"], above_m=2200)
+
+
+@pytest.mark.parametrize(("name", "level", "above_m"), SUMMARIES)
+def test_your_turn_3_every_fixture(name: str, level: int, above_m: int | None) -> None:
+    bulletin = parse_fixture(name)
+    s = bulletin.danger_summary()
+    assert (s.level, s.valid_for, s.above_m, s.below_m) == (level, bulletin.valid_for, above_m, None)
+
+
+def test_your_turn_3_below_when_the_lower_band_is_worse() -> None:  # invented: bands swapped
+    xml = edited(LATEST, (b'RISQUE1="1"', b'RISQUE1="2"'), (b'RISQUE2="2"', b'RISQUE2="1"'))
+    s = parse_bulletin(xml).danger_summary()
+    assert (s.level, s.above_m, s.below_m) == (2, None, 2200)
+
+
+def test_your_turn_3_no_altitude_when_bands_are_equal() -> None:  # invented
+    s = parse_bulletin(edited(LATEST, (b'RISQUE1="1"', b'RISQUE1="2"'))).danger_summary()
+    assert (s.level, s.above_m, s.below_m) == (2, None, None)
+
+
+def test_your_turn_3_no_altitude_for_an_area_split() -> None:  # invented
+    xml = edited(LATEST, (b'LOC1="&lt;2200" ALTITUDE="2200"', b'LOC1="E" ALTITUDE=""'),
+                 (b'LOC2="&gt;2200"', b'LOC2="O"'))
+    s = parse_bulletin(xml).danger_summary()
+    assert (s.level, s.above_m, s.below_m) == (2, None, None)
+
+
+def test_your_turn_3_no_slopes_marked() -> None:
+    assert parse_fixture("Oisans_20240130152130").danger_summary().riskiest_aspects == []

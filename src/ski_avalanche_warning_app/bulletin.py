@@ -31,7 +31,7 @@ from pydantic import (
 )
 from zoneinfo import ZoneInfo
 
-from ski_avalanche_warning_app.models import ASPECT_ORDER, Aspect
+from ski_avalanche_warning_app.models import ASPECT_ORDER, Aspect, DangerSummary
 
 OISANS_MASSIF_ID = 15
 MAX_BULLETIN_BYTES = 1_000_000  # real bulletins are about 15 KB
@@ -423,6 +423,10 @@ class Bulletin(BaseModel):
         if self.valid_until <= self.issued_at:
             raise ValueError("DATEVALIDITE must be after DATEDIFFUSION")
         return self
+
+    def danger_summary(self) -> DangerSummary:
+        """The at-a-glance rating for the page's badge, taken from this bulletin's own data."""
+        raise NotImplementedError("Your turn 3: see the plan, Task 10")
 
 
 def parse_bulletin(xml: bytes) -> Bulletin:
