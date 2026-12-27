@@ -168,9 +168,24 @@ class Danger(BaseModel):
     @classmethod
     def read_location(cls, value: str) -> Location | dict | None:
         """Read LOC1 or LOC2: "" (no split), "<2200", ">2200", or an area letter E, S, O or N."""
-        raise NotImplementedError("Your turn 1: see the plan, Task 4")
+        if value == "":
+            return None  # a single band: no split
+        if value.startswith("<"):
+            return {"side": "below", "altitude_m": value[1:]}
+        if value.startswith(">"):
+            return {"side": "above", "altitude_m": value[1:]}
+        if value in ("E", "S", "O", "N"):
+            return {"side": value}
+        raise ValueError(f"unknown location {value!r}")
 
     @model_validator(mode="after")
     def check_levels_agree(self) -> Self:
         """Refuse a bulletin whose RISQUEMAXI is not the highest level among its bands."""
-        return self  # Your turn 2: see the plan, Task 4
+        levels = [
+            level
+            for level in (self.level1, self.later_level1, self.level2, self.later_level2)
+            if level is not None
+        ]
+        if self.max_level != max(levels):
+            raise ValueError(f"RISQUEMAXI is {self.max_level} but the bands reach {max(levels)}")
+        return self
