@@ -18,6 +18,7 @@ import defusedxml
 import defusedxml.ElementTree as SafeET
 from pydantic import (
     AfterValidator,
+    AliasPath,
     BaseModel,
     BeforeValidator,
     Field,
@@ -118,6 +119,14 @@ def _xml_bool(value: Any) -> bool:
     raise ValueError(f"expected 'true' or 'false', got {value!r}")
 
 
+def _day_part(value: Any) -> Any:
+    # Day fields are written as datetimes, usually at midnight but sometimes at 06:00
+    # (the snow table on 10 Dec 2023). The time doesn't change which day is meant.
+    if isinstance(value, str) and "T" in value:
+        return datetime.fromisoformat(value).date()
+    return value
+
+
 def _in_paris(value: datetime) -> datetime:
     # The bulletin writes French local time without an offset.
     if value.tzinfo is None:
@@ -131,6 +140,8 @@ CleanText = Annotated[str, StringConstraints(min_length=1), BeforeValidator(_cle
 OptionalText = Annotated[str | None, BeforeValidator(_clean_optional_text)]
 XmlBool = Annotated[bool, BeforeValidator(_xml_bool)]
 ParisDateTime = Annotated[datetime, AfterValidator(_in_paris)]
+# A day, from a date or a datetime at any time of that day.
+XmlDay = Annotated[date, BeforeValidator(_day_part)]
 # The European avalanche danger scale: 1 Low … 5 Very high.
 DangerLevel = Annotated[int, Field(ge=1, le=5)]
 OptionalLevel = Annotated[DangerLevel | None, BeforeValidator(_blank_to_none)]
@@ -165,7 +176,7 @@ class Danger(BaseModel):
     max_level: DangerLevel = Field(validation_alias="RISQUEMAXI")
     wording: CleanText = Field(validation_alias="COMMENTAIRE")
     next_day_max_level: DangerLevel = Field(validation_alias="RISQUEMAXIJ2")
-    next_day_date: date = Field(validation_alias="DATE_RISQUE_J2")
+    next_day_date: XmlDay = Field(validation_alias="DATE_RISQUE_J2")
 
     @field_validator("location1", "location2", mode="before")
     @classmethod
@@ -321,7 +332,7 @@ class SnowDepthRow(BaseModel):
 class SnowDepths(BaseModel):
     """Snow on the ground, measured the day the bulletin was written."""
 
-    measured_on: date = Field(validation_alias="DATE")
+    measured_on: XmlDay = Field(validation_alias="DATE")
     # The altitude from which the snow cover is continuous, on south and north slopes.
     snow_line_south_m: NonNegativeInt = Field(validation_alias="LimiteSud")
     snow_line_north_m: NonNegativeInt = Field(validation_alias="LimiteNord")
@@ -331,7 +342,7 @@ class SnowDepths(BaseModel):
 class NewSnowDay(BaseModel):
     """New snow over 24 hours. A blank min or max means Météo-France gave no figure."""
 
-    day: date = Field(validation_alias="DATE")
+    day: XmlDay = Field(validation_alias="DATE")
     min_cm: OptionalNonNegativeInt = Field(validation_alias="SS24Min")
     max_cm: OptionalNonNegativeInt = Field(validation_alias="SS24Max")
     forecast: bool = False  # set by NewSnow: true for a forecast, false for a measurement
@@ -355,3 +366,69 @@ class NewSnow(BaseModel):
         for day in self.days[-2:]:
             day.forecast = True
         return self
+
+
+# The whole bulletin
+
+
+def _must_be_oisans(value: int) -> int:
+    if value != OISANS_MASSIF_ID:
+        raise ValueError(f"massif ID {value} is not Oisans ({OISANS_MASSIF_ID})")
+    return value
+
+
+def _in(*path: str) -> AliasPath:
+    return AliasPath(*path)
+
+
+class Bulletin(BaseModel):
+    """One Oisans avalanche bulletin, checked. French text is kept as Météo-France wrote it."""
+
+    massif_id: Annotated[int, AfterValidator(_must_be_oisans)] = Field(validation_alias="ID")
+    massif_name: CleanText = Field(validation_alias="MASSIF")
+    issued_at: ParisDateTime = Field(validation_alias="DATEDIFFUSION")  # the real issue time
+    valid_until: ParisDateTime = Field(validation_alias="DATEVALIDITE")
+    amended: XmlBool = Field(validation_alias="AMENDEMENT")  # a correction of an earlier bulletin
+
+    danger: Danger = Field(validation_alias=_in("CARTOUCHERISQUE", "RISQUE"))
+    slopes: Slopes = Field(validation_alias=_in("CARTOUCHERISQUE", "PENTE"))
+    summary_text: CleanText = Field(validation_alias=_in("CARTOUCHERISQUE", "RESUME"))
+    # The format guide says RESUME will replace these two, so they may disappear.
+    skier_triggered_text: OptionalText = Field(
+        default=None, validation_alias=_in("CARTOUCHERISQUE", "ACCIDENTEL")
+    )
+    natural_text: OptionalText = Field(default=None, validation_alias=_in("CARTOUCHERISQUE", "NATUREL"))
+    next_day_label: CleanText = Field(validation_alias=_in("CARTOUCHERISQUE", "RisqueJ2"))
+    next_day_text: CleanText = Field(validation_alias=_in("CARTOUCHERISQUE", "CommentaireRisqueJ2"))
+    high_risk_notice: OptionalText = Field(validation_alias=_in("CARTOUCHERISQUE", "AVIS"))
+    vigilance: OptionalText = Field(validation_alias=_in("CARTOUCHERISQUE", "VIGILANCE"))
+
+    avalanche_problems: AvalancheProblems = Field(validation_alias=_in("STABILITE", "SitAvalTyp"))
+    # A heading, only given since the 2024-25 winter. TEXTE starts with it when present.
+    stability_title: OptionalText = Field(default=None, validation_alias=_in("STABILITE", "TITRE"))
+    stability_text: CleanText = Field(validation_alias=_in("STABILITE", "TEXTE"))
+    snow_quality_text: CleanText = Field(validation_alias=_in("QUALITE", "TEXTE"))
+    weather_text: OptionalText = Field(validation_alias=_in("METEO", "COMMENTAIRE"))
+    snow_depths: SnowDepths = Field(validation_alias="ENNEIGEMENT")
+    new_snow: NewSnow = Field(validation_alias="NEIGEFRAICHE")
+
+    @computed_field
+    @property
+    def valid_for(self) -> date:
+        """The day the rating applies to."""
+        return self.valid_until.date()
+
+    @model_validator(mode="after")
+    def _check_dates(self) -> Self:
+        if self.valid_until <= self.issued_at:
+            raise ValueError("DATEVALIDITE must be after DATEDIFFUSION")
+        return self
+
+
+def parse_bulletin(xml: bytes) -> Bulletin:
+    """Read and check one bulletin, from the archive or the live API.
+
+    Raises BulletinError when the input is not a readable current-format bulletin, and
+    pydantic.ValidationError when a field is missing or wrong. Both are ValueErrors.
+    """
+    return Bulletin.model_validate(read_bulletin_xml(xml))

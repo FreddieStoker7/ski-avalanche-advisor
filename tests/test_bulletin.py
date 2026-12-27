@@ -1,13 +1,15 @@
-from datetime import date
+import re
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from ski_avalanche_warning_app.bulletin import (
-    MAX_BULLETIN_BYTES, PARIS, AvalancheProblems, BulletinError, CleanText, Danger, Location,
-    NewSnow, OptionalLevel, OptionalText, ParisDateTime, Slopes, SnowDepths, XmlBool,
-    read_bulletin_xml,
+    MAX_BULLETIN_BYTES, PARIS, AvalancheProblems, Bulletin, BulletinError, CleanText, Danger,
+    Location, NewSnow, OptionalLevel, OptionalText, ParisDateTime, Slopes, SnowDepths, XmlBool,
+    XmlDay,
+    parse_bulletin, read_bulletin_xml,
 )
 from ski_avalanche_warning_app.models import ASPECT_ORDER
 
@@ -89,6 +91,17 @@ def test_xml_bool_refuses_anything_else(raw: str) -> None:
 def test_times_are_french_local_time() -> None:
     issued = TypeAdapter(ParisDateTime).validate_python("2026-12-16T16:04:00")
     assert issued.tzinfo == PARIS and issued.utcoffset().total_seconds() == 3600
+
+
+@pytest.mark.parametrize("raw", ["2023-12-10T06:00:00", "2023-12-10T00:00:00", "2023-12-10"])
+def test_day_keeps_the_date_whatever_the_time(raw: str) -> None:
+    # The snow table's DATE is 06:00 in some real bulletins (10 Dec 2023, 5 May 2024).
+    assert TypeAdapter(XmlDay).validate_python(raw) == date(2023, 12, 10)
+
+
+def test_day_refuses_what_is_not_a_date() -> None:
+    with pytest.raises(ValidationError):
+        TypeAdapter(XmlDay).validate_python("10 Dec 2023")
 
 
 def test_blank_level_is_no_value_and_out_of_scale_refused() -> None:
@@ -279,3 +292,148 @@ def test_new_snow_min_above_max_refused() -> None:
 def test_new_snow_needs_six_days(count: int) -> None:
     with pytest.raises(ValidationError, match="NEIGE24H"):
         NewSnow.model_validate(new_snow((SIX_DAYS * 2)[:count]))
+
+
+NEW, WIND, PWL = "New snow", "Wind-drifted snow", "Persistent weak layers"
+WET, GLIDE, NO_DISTINCT = "Wet snow", "Gliding snow", "No distinct avalanche problem"
+FORT, TRES_FORT = "FORT RISQUE D'AVALANCHE", "TRES FORT RISQUE D'AVALANCHE"
+
+
+def parse_fixture(name: str) -> Bulletin:
+    return parse_bulletin(fixture_bytes(name))
+
+
+def edited(name: str, *swaps: tuple[bytes, bytes]) -> bytes:
+    """A real bulletin with invented changes. Each old text must occur exactly once."""
+    xml = fixture_bytes(name)
+    for old, new in swaps:
+        assert xml.count(old) == 1, old
+        xml = xml.replace(old, new)
+    return xml
+
+
+def refusal(xml: bytes) -> str:
+    """Parse, expecting a refusal; return the error text (field paths and messages)."""
+    with pytest.raises(ValidationError) as excinfo:
+        parse_bulletin(xml)
+    return str(excinfo.value)
+
+
+CASES = [  # (file, split, max level, problems, high-risk notice)
+    ("Oisans_20231116154057", "altitude", 2, [WIND], None),
+    ("Oisans_20231210150813", "none", 4, [WET, WIND], FORT),
+    ("Oisans_20240118154046", "altitude", 3, [NEW, WIND], None),
+    ("Oisans_20240130152130", "none", 1, [GLIDE], None),
+    ("Oisans_20240215154149", "none", 2, [WET, GLIDE], None),
+    ("Oisans_20240327163431", "altitude", 4, [WIND, NEW], FORT),
+    ("Oisans_20240505160634", "altitude", 3, [WIND, WET], None),
+    ("Oisans_20241107151309", "none", 1, [NO_DISTINCT], None),
+    ("Oisans_20241216161000", "altitude", 3, [WIND, PWL], None),
+    ("Oisans_20241222154900", "none", 4, [NEW, WIND], FORT),
+    ("Oisans_20241228151900", "none", 2, [PWL], None),
+    ("Oisans_20250109154200", "altitude", 4, [WIND, WET], FORT),
+    ("Oisans_20250309155500", "altitude", 2, [NEW, WIND], None),
+    ("Oisans_20250310082800", "altitude", 3, [NEW, WIND], None),
+    ("Oisans_20250430155300", "none", 2, [WET], None),
+    ("Oisans_20251201154800", "altitude", 2, [PWL, WIND], None),
+    ("Oisans_20260211155700", "altitude", 5, [NEW, PWL], TRES_FORT),
+    ("Oisans_20261210162900", "altitude", 3, [WIND, NEW], None),
+    ("Oisans_20261210165900", "altitude", 3, [WIND, NEW], None),
+    ("Oisans_20261216160400", "altitude", 2, [WIND], None),
+]
+
+
+def test_cases_cover_every_fixture() -> None:
+    assert sorted(p.stem for p in FIXTURES.glob("*.xml")) == [case[0] for case in CASES]
+
+
+@pytest.mark.parametrize(("name", "split", "max_level", "problems", "notice"), CASES)
+def test_every_fixture_parses_as_expected(name, split, max_level, problems, notice) -> None:
+    b = parse_fixture(name)
+    assert (b.danger.split, b.danger.max_level, b.avalanche_problems, b.high_risk_notice) == (
+        split, max_level, problems, notice)
+    assert b.vigilance == ("ORANGE" if name == "Oisans_20241222154900" else None)
+    assert (b.weather_text is None) == (name in {"Oisans_20241216161000", "Oisans_20250309155500"})
+    assert (b.stability_title is None) == (name < "Oisans_20241101")  # TITRE began in 2024-25
+
+
+def test_latest_bulletin_values() -> None:
+    b = parse_fixture(LATEST)
+    assert (b.massif_id, b.massif_name, b.amended) == (15, "Oisans", False)
+    assert b.issued_at == datetime(2026, 12, 16, 16, 4, tzinfo=PARIS)
+    assert b.valid_until == datetime(2026, 12, 17, 18, 0, tzinfo=PARIS)
+    assert b.valid_for == date(2026, 12, 17)
+    assert (b.danger.level1, b.danger.level2, b.danger.altitude_m) == (1, 2, 2200)
+    assert b.danger.wording == "Au-dessus de 2200m indice de risque limité, plus bas indice faible."
+    assert (b.danger.next_day_max_level, b.danger.next_day_date) == (3, date(2026, 12, 18))
+    assert b.next_day_label == "Indice de risque marqué"
+    assert (b.slopes.riskiest_aspects, b.slopes.comment) == (["N", "NE", "E", "SE", "SW", "W", "NW"], None)
+    assert b.stability_title == "QUELQUES INSTABILITÉS EN NEIGE VENTÉE DANS LES VERSANTS FROIDS D'ALTITUDE."
+    assert b.stability_text.startswith(b.stability_title)
+    assert b.summary_text.startswith("Départs spontanés : Peu probables") and "\r" not in b.summary_text
+    d = b.snow_depths
+    assert (d.measured_on, d.snow_line_south_m, d.snow_line_north_m) == (date(2026, 12, 16), 1600, 1500)
+    assert [(r.altitude_m, r.north_cm, r.south_cm) for r in d.rows] == [(1500, 5, 0), (2000, 65, 30), (2500, 120, 80)]
+    ns = b.new_snow
+    assert ns.altitude_m == 1800
+    assert [day.day for day in ns.days] == [date(2026, 12, 13) + timedelta(days=i) for i in range(6)]
+    assert [(ns.days[i].min_cm, ns.days[i].max_cm) for i in (1, 5)] == [(0, 1), (0, 2)]
+
+
+def test_correction_pair() -> None:
+    first, fix = parse_fixture("Oisans_20250309155500"), parse_fixture("Oisans_20250310082800")
+    assert first.issued_at == datetime(2025, 3, 9, 15, 55, tzinfo=PARIS)
+    assert fix.issued_at == datetime(2025, 3, 10, 8, 28, tzinfo=PARIS)
+    assert first.valid_until == fix.valid_until == datetime(2025, 3, 10, 18, 0, tzinfo=PARIS)
+    assert (first.amended, fix.amended) == (False, True)
+    assert (first.danger.level1, first.danger.level2, first.danger.altitude_m) == (1, 2, 2000)
+    assert (fix.danger.level1, fix.danger.level2, fix.danger.altitude_m) == (2, 3, 2000)
+    assert first.slopes.riskiest_aspects == ["N", "NE", "NW"]
+    assert fix.slopes.riskiest_aspects == ["N", "NE", "E", "W", "NW"]
+
+
+def test_republished_pair_covers_the_same_day() -> None:
+    first, again = parse_fixture("Oisans_20261210162900"), parse_fixture("Oisans_20261210165900")
+    assert first.valid_for == again.valid_for == date(2026, 12, 11)
+    assert first.issued_at < again.issued_at
+    assert (first.danger.next_day_max_level, again.danger.next_day_max_level) == (2, 3)
+
+
+def test_summer_and_winter_time() -> None:
+    assert parse_fixture("Oisans_20250430155300").issued_at.utcoffset() == timedelta(hours=2)
+    assert parse_fixture(LATEST).issued_at.utcoffset() == timedelta(hours=1)
+
+
+def test_blank_new_snow_in_a_real_file_is_no_value() -> None:
+    day = parse_fixture("Oisans_20241107151309").new_snow.days[0]  # 3 Nov 2024: max left blank
+    assert (day.day, day.min_cm, day.max_cm) == (date(2024, 11, 3), 0, None)
+
+
+def test_reduced_information_bulletin() -> None:
+    b = parse_fixture("Oisans_20231116154057")
+    assert b.stability_text.startswith("** bulletin élaboré à partir d'informations réduites**")
+
+
+@pytest.mark.parametrize(("old", "new", "named"), [
+    (b' ID="15"', b' ID="16"', "is not Oisans"),
+    (b'LOC1="&lt;2200"', b'LOC1="W"', "LOC1"),
+    (b'RISQUE1="1"', b'RISQUE1="0"', "RISQUE1"),
+    (b'RISQUE2="2"', b'RISQUE2="6"', "RISQUE2"),
+    # the 7-day history (BSH) also has RISQUEMAXI attributes, so include LOC2 to pick this one
+    (b'LOC2="&gt;2200" RISQUEMAXI="2"', b'LOC2="&gt;2200" RISQUEMAXI="3"', "RISQUEMAXI"),
+    (b'S="false"', b'S="maybe"', "PENTE"),
+    (b'AMENDEMENT="false"', b'AMENDEMENT="yes"', "AMENDEMENT"),
+    (b'DATEVALIDITE="2026-12-17T18:00:00"', b'DATEVALIDITE="2026-12-16T12:00:00"', "DATEVALIDITE"),
+])
+def test_bad_values_refused_naming_the_field(old: bytes, new: bytes, named: str) -> None:
+    assert named in refusal(edited(LATEST, (old, new)))
+
+
+def test_missing_resume_refused() -> None:
+    xml = re.sub(rb"<RESUME>.*?</RESUME>", b"", fixture_bytes(LATEST), flags=re.S)
+    assert "RESUME" in refusal(xml)
+
+
+def test_parse_passes_on_file_errors() -> None:
+    with pytest.raises(BulletinError):
+        parse_bulletin(b"")
