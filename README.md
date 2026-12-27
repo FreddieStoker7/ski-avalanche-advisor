@@ -42,6 +42,25 @@ docker build -t ski-api .
 docker run --rm -p 8000:8000 ski-api
 ```
 
+## Bulletin data
+
+The app reads Météo-France's avalanche bulletin (BRA) for the Oisans massif, which includes Les Deux Alpes. `src/ski_avalanche_warning_app/bulletin.py` turns the bulletin's XML into checked Python data, and refuses anything it doesn't recognise rather than guessing.
+
+**Test bulletins.** The tests use 20 real bulletins in `tests/fixtures/bulletins/`. They need neither the network nor an API key. To download more from the archive, which is about a day behind:
+
+```sh
+uv run python scripts/download_bulletins.py 2026-12-16
+```
+
+**The live bulletin** needs a free Météo-France API key:
+
+1. On [portail-api.meteofrance.fr](https://portail-api.meteofrance.fr), subscribe to the **DonneesPubliquesBRA** API.
+2. Generate an API key valid for 31536000 seconds (one year).
+3. Run `cp .env.example .env`, then paste the key after `METEOFRANCE_API_KEY=` in `.env`.
+4. Run `uv run python scripts/fetch_live.py`. It prints one line describing the bulletin in force.
+
+The key lives only in `.env`, which git and Docker both ignore. Never commit or share it. It expires after a year, so generate a new one then.
+
 ## How it's deployed
 
 Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
