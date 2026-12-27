@@ -24,6 +24,7 @@ from pydantic import (
     NonNegativeInt,
     PositiveInt,
     StringConstraints,
+    computed_field,
     field_validator,
     model_validator,
 )
@@ -188,4 +189,58 @@ class Danger(BaseModel):
         ]
         if self.max_level != max(levels):
             raise ValueError(f"RISQUEMAXI is {self.max_level} but the bands reach {max(levels)}")
+        return self
+
+    @computed_field
+    @property
+    def split(self) -> Literal["none", "altitude", "area"]:
+        """How the massif is divided between the two bands."""
+        if self.location1 is None:
+            return "none"
+        if self.location1.side in ("below", "above"):
+            return "altitude"
+        return "area"
+
+    @property
+    def band1_highest(self) -> int:
+        """Band 1's level, or its later level if the danger rises during the day."""
+        return max(self.level1, self.later_level1 or self.level1)
+
+    @property
+    def band2_highest(self) -> int | None:
+        """The same for band 2; None when there is only one band."""
+        if self.level2 is None:
+            return None
+        return max(self.level2, self.later_level2 or self.level2)
+
+    @model_validator(mode="after")
+    def _check_split(self) -> Self:
+        """The bands, locations and altitude must form one of the three shapes the format allows."""
+        if self.split == "none":
+            extras = {
+                "RISQUE2": self.level2, "EVOLURISQUE2": self.later_level2,
+                "LOC2": self.location2, "ALTITUDE": self.altitude_m,
+            }
+            given = [name for name, value in extras.items() if value is not None]
+            if given:
+                raise ValueError(f"no split (LOC1 is empty), so {', '.join(given)} must be empty too")
+        elif self.split == "altitude":
+            altitude = self.altitude_m
+            if (
+                altitude is None
+                or self.level2 is None
+                or self.location1 != Location(side="below", altitude_m=altitude)
+                or self.location2 != Location(side="above", altitude_m=altitude)
+            ):
+                raise ValueError(
+                    "an altitude split needs ALTITUDE, LOC1 '<ALTITUDE', LOC2 '>ALTITUDE' and RISQUE2"
+                )
+        elif (
+            self.altitude_m is not None
+            or self.level2 is None
+            or self.location1.side not in ("E", "S")
+            or self.location2 is None
+            or self.location2.side not in ("O", "N")
+        ):
+            raise ValueError("an area split needs LOC1 'E' or 'S', LOC2 'O' or 'N', RISQUE2 and an empty ALTITUDE")
         return self

@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -137,4 +138,51 @@ def test_your_turn_2_accepts_the_true_highest_level(attrs: dict) -> None:
 ])
 def test_your_turn_2_refuses_a_wrong_highest_level(attrs: dict) -> None:
     with pytest.raises(ValidationError, match="RISQUEMAXI"):
+        Danger.model_validate(attrs)
+
+
+def test_danger_fields_from_the_latest_bulletin() -> None:
+    d = Danger.model_validate(SPLIT)
+    assert (d.level1, d.later_level1, d.level2, d.later_level2) == (1, None, 2, None)
+    assert (d.split, d.altitude_m, d.max_level) == ("altitude", 2200, 2)
+    assert d.wording == "Au-dessus de 2200m indice de risque limité, plus bas indice faible."
+    assert (d.next_day_max_level, d.next_day_date) == (3, date(2026, 12, 18))
+    assert (d.band1_highest, d.band2_highest) == (1, 2)
+
+
+def test_danger_without_a_split() -> None:
+    d = Danger.model_validate(NO_SPLIT)
+    assert (d.split, d.level2, d.altitude_m, d.band1_highest, d.band2_highest) == ("none", None, None, 4, None)
+
+
+def test_danger_split_by_area() -> None:
+    d = Danger.model_validate(AREA)
+    assert (d.split, d.altitude_m) == ("area", None)
+
+
+@pytest.mark.parametrize("attr", ["RISQUE1", "RISQUE2", "RISQUEMAXI", "RISQUEMAXIJ2"])
+@pytest.mark.parametrize("value", ["0", "6", "x"])
+def test_danger_level_outside_the_scale_refused(attr: str, value: str) -> None:
+    with pytest.raises(ValidationError, match=attr):
+        Danger.model_validate(SPLIT | {attr: value})
+
+
+def test_danger_missing_attribute_refused() -> None:
+    with pytest.raises(ValidationError, match="COMMENTAIRE"):
+        Danger.model_validate({k: v for k, v in SPLIT.items() if k != "COMMENTAIRE"})
+
+
+@pytest.mark.parametrize("attrs", [
+    NO_SPLIT | {"RISQUE2": "2"},                   # a second band without a split
+    NO_SPLIT | {"ALTITUDE": "2200"},
+    NO_SPLIT | {"LOC2": ">2200"},
+    SPLIT | {"LOC1": ">2200", "LOC2": "<2200"},    # bands the wrong way round
+    SPLIT | {"ALTITUDE": "2000"},                  # altitude disagrees with LOC
+    SPLIT | {"RISQUE2": "", "RISQUEMAXI": "1"},    # an altitude split with one band
+    SPLIT | {"LOC2": "N"},                         # altitude mixed with area
+    AREA | {"ALTITUDE": "2200"},
+    AREA | {"LOC1": "O", "LOC2": "E"},             # area letters in the wrong places
+])
+def test_danger_bad_split_refused(attrs: dict) -> None:
+    with pytest.raises(ValidationError, match="split"):
         Danger.model_validate(attrs)
