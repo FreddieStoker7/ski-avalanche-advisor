@@ -426,7 +426,21 @@ class Bulletin(BaseModel):
 
     def danger_summary(self) -> DangerSummary:
         """The at-a-glance rating for the page's badge, taken from this bulletin's own data."""
-        raise NotImplementedError("Your turn 3: see the plan, Task 10")
+        above_m = below_m = None
+        if self.danger.split == "altitude":
+            # An altitude split always has two bands (checked when the bulletin was read).
+            below, above = self.danger.band1_highest, self.danger.band2_highest
+            if above > below:
+                above_m = self.danger.altitude_m
+            elif below > above:
+                below_m = self.danger.altitude_m
+        return DangerSummary(
+            level=self.danger.max_level,
+            valid_for=self.valid_for,
+            riskiest_aspects=self.slopes.riskiest_aspects,
+            above_m=above_m,
+            below_m=below_m,
+        )
 
 
 def parse_bulletin(xml: bytes) -> Bulletin:
